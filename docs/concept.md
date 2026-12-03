@@ -1,0 +1,137 @@
+# Product concept: hiking carousel preparation
+
+## Purpose
+
+Create a local, review-first workflow that turns a folder from one hike into an
+Instagram-ready carousel. The same post package should later support TikTok photo
+posts and, for video packages, YouTube Shorts.
+
+The first version accepts still images plus an optional Komoot GPX export. The
+GPX file is the preferred route source: it yields distance, ascent, descent,
+elapsed time, and a rendered route slide. A Komoot screenshot is the fallback;
+without either, the draft is a photo story with route facts marked unknown. The
+system must never mutate the supplied source folder.
+
+## A concrete result
+
+For each run, the tool writes a self-contained post bundle below an output folder
+inside the workspace, usually alongside the input path like
+`artifacts/<hike>/output/<post-id>/` (ignored by Git):
+
+```text
+manifest.json              immutable input and tool versions
+facts.json                 evidence-backed hike facts and open questions
+post.json                  caption, slide plan, alt text, hashtags, review state
+assets/source/             read-only source snapshot, named by content hash
+assets/normalized/         canonical JPEGs for rendering and upload
+rendered/01.jpg … 10.jpg   final 1080 × 1350 carousel slides
+review/index.html          local contact sheet and approval checklist
+logs/events.jsonl          redacted structured operational events
+```
+
+The source snapshot is copied by default so a result remains reproducible even
+when the original folder changes. A future explicit `--reference-source` option
+may avoid copying, but it cannot claim reproducibility.
+
+## Workflow
+
+```text
+local folder
+    │
+    ├─ 1. ingest and validate ──> content-addressed manifest
+    ├─ 2. inspect ──────────────> EXIF/OCR/image quality/evidence
+    ├─ 3. interpret (model) ────> schema-validated facts and slide proposal
+    ├─ 4. plan and render ──────> deterministic carousel assets
+    └─ 5. human review ─────────> approved post package
+                                      │
+                                      └─ optional official platform export
+```
+
+### 1. Ingest and validate
+
+Code recursively enumerates allowed files, rejects symlinks that escape the
+selected folder, computes SHA-256 hashes, records dimensions and timestamps, and
+captures EXIF without modifying originals. It identifies likely route screenshots
+using deterministic filename/type hints plus a model classification result.
+
+The manifest records hashes, not just filenames. Rerunning the same version of a
+stage on the same manifest must reuse its result. A changed source file creates a
+new post run; it must not silently overwrite a reviewed package.
+
+### 2. Extract evidence
+
+Deterministic extractors provide EXIF location/time, image dimensions, orientation,
+OCR text, and visual-quality measurements. A vision model receives bounded-size
+derivatives and returns only structured observations: landscape, route markers,
+recognizable landmarks, candidate lead photos, and text read from the route image.
+
+Every fact has these fields:
+
+```json
+{
+  "value": "12.4 km",
+  "source": "komoot-screenshot.png",
+  "source_kind": "ocr",
+  "confidence": "high",
+  "review_required": false
+}
+```
+
+"How to get there", parking, permits, trail closures, and safety claims are not
+inferable from a typical image set. In the POC they remain `unknown` unless the
+route screenshot or user-supplied metadata supports them. The review page makes
+open questions prominent. A later, separately approved enrichment step may use
+authoritative map/operator data and must attach a URL and retrieval date to every
+claim; it must never be implicit web browsing by the model.
+
+### 3. Generate a post proposal
+
+The creative call consumes only the evidence ledger and approved brand profile,
+not free-form project history. It returns JSON conforming to a versioned schema:
+
+- a short, factual hike summary;
+- several caption alternatives with a chosen one;
+- a carousel storyboard of 2–10 slides;
+- per-slide source asset IDs and optional overlay copy;
+- image alt text and limited, configurable hashtags;
+- unsupported-claim flags and questions for the reviewer.
+
+The model may suggest a humorous hook, but cannot change factual values, invent
+directions, or select an asset absent from the manifest. The caller validates the
+schema, source IDs, text limits, and factual claim references before render.
+
+### 4. Compose and render
+
+The composition engine is conventional code. It uses a named, versioned template,
+fixed typography, a safe text area, deterministic crop/pad rules, and a fixed
+seed for any layout variation. It creates a portrait 4:5 master at 1080 × 1350;
+the template may use a smaller overlay-safe region without hiding essential photo
+content. It also strips EXIF from public output by default while retaining the
+private evidence record.
+
+The route slide is drawn from the GPX snapshot: the track on a topographic base
+map, start/end markers, a stats row, and an elevation profile. Base-map tiles come
+from OpenTopoMap and are cached in `~/Library/Caches/hikepost/tiles`; tile
+requests reveal only the map area, never post data. The slide carries the
+required map attribution.
+
+A normal first carousel is: hook/cover; route facts; access or `verify before
+you go`; selected photos; practical notes; and a modest call to action. It need
+not fill ten slides when fewer make a better story.
+
+### 5. Review is a state machine
+
+`draft → rendered → reviewed → approved → exported` is persisted in `post.json`.
+Only `approved` packages can reach a platform command. `--confirm` is required
+for a network write. Publishing is never a side effect of rendering or analytics.
+
+The reviewer checks route facts, rights/people in photos, local restrictions,
+overlay readability, caption, disclosure, and platform-specific crop. Revisions
+are new immutable versions, with an explicit parent post ID.
+
+## Scope boundaries
+
+The POC does not edit video, search the web, autonomously publish, fabricate
+access advice, or optimize content from performance data. It is intentionally a
+high-quality preparation tool first. Video/Reel/Short rendering and performance
+recommendations follow only after the post package is stable.

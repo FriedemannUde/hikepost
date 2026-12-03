@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+
+# Local application data and post artifacts
+artifacts/
+
+# Secrets and machine-specific settings
+.env
+.env.*
+!.env.example
+config.local.*
+*.pem
+*.key
+oauth-client*.json
+
+# OS/editor noise
+.DS_Store
+.idea/
+.vscode/*.local.json
