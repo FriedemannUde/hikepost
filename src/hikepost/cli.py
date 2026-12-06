@@ -300,7 +300,8 @@ def instagram_publish(
     link = published.publication.permalink if published.publication else None
     _echo(
         {"state": published.state, "permalink": link or ""},
-        f"Published to @{instagram.username}: {link or 'link unavailable, check Instagram'}",
+        f"Published to @{instagram.username}: {link or 'link unavailable, check Instagram'}\n"
+        "Next: add music in the Instagram app (edit post); the API cannot attach it.",
         json_output,
     )
 
