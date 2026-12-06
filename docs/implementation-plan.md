@@ -29,6 +29,7 @@ src/hikepost/
     tiktok.py                documented Content Posting API adapter
     youtube.py               deferred video adapter
   auth/                      OAuth flow, token lifecycle, keychain boundary
+  hosting/                   Backblaze B2 staging with expiring download links
   storage/                   post bundle and SQLite repositories
   observability/             event model and secret redaction
 ```

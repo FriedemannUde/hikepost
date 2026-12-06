@@ -11,9 +11,9 @@ setup](docs/agent-tooling.md) for Codex, Copilot, and Claude Code.
 
 ## First proof of concept
 
-Input: a local folder, conventionally `artifacts/<hike>/input/`, containing hike
-photos and at most one Komoot GPX export. A Komoot screenshot is the fallback route
-source when no GPX file is present.
+Input: `artifacts/<hike>/input/` with hike photos, at most one Komoot GPX export,
+and `notes.md` with the author's facts and tips. A Komoot screenshot is the fallback
+route source when no GPX file is present.
 
 Output: a versioned post bundle containing up to ten rendered carousel images,
 caption candidates, alt text, an evidence ledger, a review page, and a
@@ -35,22 +35,30 @@ social platform.
 ## Current command surface
 
 ```text
-hikepost post create /Volumes/Media/Dolomites/tre-cime
-hikepost post creative-brief <post-id>
-hikepost post review <post-id>
-hikepost post approve <post-id>
+hikepost hike new "Höllental"
+hikepost hike notes "Höllental" < notes.txt
+hikepost hike list
+hikepost post create "Höllental" [--reset-output]
+hikepost post creative-brief "Höllental"
+hikepost post apply "Höllental"
+hikepost post review "Höllental"
+hikepost post approve "Höllental"
+hikepost auth b2                 # once, in your own terminal
+hikepost auth instagram          # once, in your own terminal
+hikepost auth status
+hikepost media test --confirm
+hikepost instagram publish "Höllental" --confirm
 ```
 
-These commands safely snapshot and normalize still images, produce a deterministic
-carousel draft, and create a local review page. The creative AI layer is next.
-`creative-brief` writes the schema-validated, injection-safe input for that
-future provider call.
+The coding agent (Claude Code) is the creative step: it reads the brief and writes
+`output/proposal.json`, which `post apply` validates and renders. See
+[the post workflow](docs/post-workflow.md). `--reset-output` keeps the
+model-written `proposal.json` and `caption.txt`.
 
 ## Planned platform commands
 
 ```text
-hikepost instagram publish <post-id> --confirm
-hikepost tiktok upload <post-id> --confirm
+hikepost tiktok upload "Höllental" --confirm
 hikepost instagram insights sync --since 2026-01-01
 ```
 

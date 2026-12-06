@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 authors = [{ name = "hikepost contributors" }]
 dependencies = [
   "httpx>=0.28",
+  "keyring>=25",
   "pillow>=11.0",
   "pillow-heif>=1.2",
   "pydantic>=2.10",

@@ -8,6 +8,8 @@ provider-specific agent server:
 - `CLAUDE.md` gives Claude Code the same short project entry point.
 - `.github/copilot-instructions.md` is the repository-wide instruction location
   for GitHub Copilot in VS Code.
+- `.claude/skills/hike-post/` lets Claude Code start
+  [the post workflow](post-workflow.md) from a chat request.
 
 Open this repository folder in VS Code, install the extension/CLI for the agent
 you want to use, and let it read the files above. Do not configure an MCP server

@@ -13,6 +13,7 @@ class PostState(StrEnum):
     RENDERED = "rendered"
     REVIEWED = "reviewed"
     APPROVED = "approved"
+    PUBLISHED = "published"
 
 
 class SourceAsset(StrictModel):
@@ -57,6 +58,17 @@ class Slide(StrictModel):
     alt_text: str
 
 
+class Publication(StrictModel):
+    """Remote state of an Instagram export; saved before publishing to prevent double posts."""
+
+    platform: str = "instagram"
+    account: str
+    container_id: str
+    media_id: str | None = None
+    permalink: str | None = None
+    published_at: datetime | None = None
+
+
 class PostPackage(StrictModel):
     schema_version: int = 1
     post_id: str
@@ -71,6 +83,7 @@ class PostPackage(StrictModel):
     caption: str
     slides: list[Slide]
     questions: list[str]
+    publication: Publication | None = None
 
 
 class InvalidPostTransitionError(Exception):
@@ -84,7 +97,8 @@ def transition_post(post: PostPackage, target: PostState) -> PostPackage:
         PostState.DRAFT: {PostState.RENDERED},
         PostState.RENDERED: {PostState.REVIEWED},
         PostState.REVIEWED: {PostState.APPROVED},
-        PostState.APPROVED: set(),
+        PostState.APPROVED: {PostState.PUBLISHED},
+        PostState.PUBLISHED: set(),
     }
     if target not in allowed[post.state]:
         raise InvalidPostTransitionError(f"Cannot transition {post.state} to {target}")

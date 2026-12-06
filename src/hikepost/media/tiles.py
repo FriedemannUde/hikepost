@@ -29,7 +29,7 @@ OPEN_TOPO_MAP = TileSource(
     name="opentopomap",
     url_template="https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
     max_zoom=17,
-    attribution="© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)",
+    attribution="© OpenStreetMap-Mitwirkende, SRTM | © OpenTopoMap (CC-BY-SA)",
 )
 
 

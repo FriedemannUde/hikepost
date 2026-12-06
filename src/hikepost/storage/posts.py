@@ -1,11 +1,16 @@
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
 from hikepost.ai.contracts import CreativeBrief
-from hikepost.config import AppPaths
 from hikepost.domain.models import PostPackage
+
+CAPTION_FILE = "caption.txt"
+PROPOSAL_FILE = "proposal.json"
+# Model-written files cost tokens to regenerate, so resets keep them.
+PRESERVED_OUTPUT_FILES = frozenset({CAPTION_FILE, PROPOSAL_FILE})
 
 
 class PostAlreadyExistsError(Exception):
@@ -17,39 +22,55 @@ class PostNotFoundError(Exception):
 
 
 class PostRepository:
-    def __init__(self, paths: AppPaths) -> None:
-        self._paths = paths
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
 
-    def post_directory(self, post_id: str) -> Path:
-        direct_root = self._paths.posts
-        if (direct_root / "post.json").exists():
-            return direct_root
-        for root in self._candidate_output_roots():
-            if (root / post_id / "post.json").exists():
-                return root / post_id
-        return direct_root
+    @property
+    def directory(self) -> Path:
+        return self._directory
 
-    def create_directory(self, post_id: str) -> Path:
-        self._paths.create()
-        directory = self._paths.posts
-        if (directory / "post.json").exists():
-            raise PostAlreadyExistsError(post_id)
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        return directory
+    @property
+    def proposal_path(self) -> Path:
+        return self._directory / PROPOSAL_FILE
 
-    def load(self, post_id: str) -> PostPackage:
-        path = self.post_directory(post_id) / "post.json"
+    @property
+    def review_page(self) -> Path:
+        return self._directory / "review" / "index.html"
+
+    def exists(self) -> bool:
+        return (self._directory / "post.json").is_file()
+
+    def create_directory(self) -> Path:
+        if self.exists():
+            raise PostAlreadyExistsError(
+                f"A post already exists in {self._directory}; use --reset-output to rebuild it"
+            )
+        self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return self._directory
+
+    def reset(self) -> None:
+        if not self._directory.exists():
+            return
+        for child in self._directory.iterdir():
+            if child.name in PRESERVED_OUTPUT_FILES:
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+
+    def load(self) -> PostPackage:
+        path = self._directory / "post.json"
         if not path.is_file():
-            raise PostNotFoundError(post_id)
+            raise PostNotFoundError(f"No post in {self._directory}; run `hikepost post create`")
         return PostPackage.model_validate_json(path.read_text(encoding="utf-8"))
 
     def save(self, post: PostPackage) -> None:
-        path = self.post_directory(post.post_id) / "post.json"
-        self._write_json(path, post.model_dump(mode="json"))
+        self._write_json(self._directory / "post.json", post.model_dump(mode="json"))
 
     def save_evidence(self, post: PostPackage) -> None:
         self._write_json(
-            self.post_directory(post.post_id) / "facts.json",
+            self._directory / "facts.json",
             {
                 "schema_version": post.schema_version,
                 "evidence": [item.model_dump() for item in post.evidence],
@@ -58,7 +79,7 @@ class PostRepository:
 
     def save_manifest(self, post: PostPackage) -> None:
         self._write_json(
-            self.post_directory(post.post_id) / "manifest.json",
+            self._directory / "manifest.json",
             {
                 "schema_version": post.schema_version,
                 "post_id": post.post_id,
@@ -69,29 +90,28 @@ class PostRepository:
             },
         )
 
-    def save_creative_brief(self, brief: CreativeBrief) -> None:
-        self._write_json(
-            self.post_directory(brief.post_id) / "creative-brief.json",
-            brief.model_dump(mode="json"),
-        )
+    def save_creative_brief(self, brief: CreativeBrief) -> Path:
+        path = self._directory / "creative-brief.json"
+        self._write_json(path, brief.model_dump(mode="json"))
+        return path
 
-    def _candidate_output_roots(self) -> list[Path]:
-        roots: list[Path] = []
-        if self._paths.output_root is not None:
-            roots.append(self._paths.output_root)
-        artifacts = self._paths.workspace / "artifacts"
-        if artifacts.is_dir():
-            roots.extend(sorted(path for path in artifacts.glob("*/output") if path.is_dir()))
-        return roots
+    def save_caption(self, caption: str) -> Path:
+        path = self._directory / CAPTION_FILE
+        self._write_text(path, caption + "\n")
+        return path
 
     def _write_json(self, path: Path, value: object) -> None:
+        self._write_text(
+            path, json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+        )
+
+    def _write_text(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
         temporary_path = Path(temporary_name)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump(value, stream, indent=2, sort_keys=True)
-                stream.write("\n")
+                stream.write(text)
             temporary_path.chmod(0o600)
             os.replace(temporary_path, path)
         finally:

@@ -31,6 +31,7 @@ Read the relevant design documents before changing this project.
 
 ## Product
 
+- Create and refine posts through [the post workflow](docs/post-workflow.md).
 - Model calls may interpret media or write creative copy, but return strict
   schemas and use only supplied evidence.
 - Never invent route, access, parking, safety, permit, or weather facts; mark

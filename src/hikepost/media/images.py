@@ -43,6 +43,15 @@ def normalize_image(source: Path, destination: Path) -> None:
     destination.chmod(0o600)
 
 
+def write_preview(source: Path, destination: Path, max_side: int) -> None:
+    with Image.open(source) as image:
+        preview = _rgb_image(image)
+    preview.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    preview.save(destination, format="JPEG", quality=85, optimize=True)
+    destination.chmod(0o600)
+
+
 def _captured_at(image: Image.Image) -> str | None:
     value = image.getexif().get(36867)
     return str(value) if value else None

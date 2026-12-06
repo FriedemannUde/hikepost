@@ -73,11 +73,11 @@ def haversine_m(first: TrackPoint, second: TrackPoint) -> float:
 
 
 def format_distance(meters: float) -> str:
-    return f"{meters / 1000:.1f} km"
+    return f"{meters / 1000:.1f} km".replace(".", ",")
 
 
 def format_elevation(meters: float) -> str:
-    return f"{round(meters):,} m"
+    return f"{round(meters):,} m".replace(",", ".")
 
 
 def format_duration(duration: timedelta) -> str:

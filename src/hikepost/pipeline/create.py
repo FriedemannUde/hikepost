@@ -4,6 +4,7 @@ import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
+from hikepost.config import NOTES_FILE
 from hikepost.domain.models import (
     Evidence,
     PostPackage,
@@ -23,7 +24,7 @@ from hikepost.media.route import (
     read_route,
 )
 from hikepost.pipeline.render import render_post
-from hikepost.pipeline.text import display_title
+from hikepost.pipeline.text import clean_notes, display_title
 from hikepost.storage.posts import PostRepository
 
 SOURCE_MEDIA_TYPES = {
@@ -35,6 +36,7 @@ SOURCE_MEDIA_TYPES = {
     ".webp": "image/webp",
 }
 ROUTE_SUFFIX = ".gpx"
+NOTES_EVIDENCE_ID = "evidence-notes"
 
 RouteInput = tuple[RouteSource, RouteTrack]
 
@@ -43,19 +45,30 @@ class SourceFolderError(Exception):
     pass
 
 
-def create_post(source: Path, repository: PostRepository) -> PostPackage:
+def create_post(source: Path, hike_name: str, repository: PostRepository) -> PostPackage:
     source_root = source.resolve()
     source_files, route_file = _source_files(source_root)
+    notes_file = source_root / NOTES_FILE
     fingerprint = _source_fingerprint(
-        source_root, [*source_files, *([route_file] if route_file else [])]
+        source_root,
+        [
+            *source_files,
+            *([route_file] if route_file else []),
+            *([notes_file] if notes_file.is_file() else []),
+        ],
     )
     post_id = f"hike-{fingerprint[:16]}"
-    post_directory = repository.create_directory(post_id)
+    post_directory = repository.create_directory()
     try:
         assets = _snapshot_assets(source_root, source_files, post_directory)
         route = _snapshot_route(source_root, route_file, post_directory) if route_file else None
-        title = display_title(_hike_name(source_root))
-        evidence = _evidence_from_assets(assets) + (_evidence_from_route(*route) if route else [])
+        notes = _snapshot_notes(notes_file, post_directory) if notes_file.is_file() else None
+        title = display_title(hike_name)
+        evidence = [
+            *_evidence_from_assets(assets),
+            *(_evidence_from_route(*route) if route else []),
+            *([_notes_evidence(notes)] if notes else []),
+        ]
         post = PostPackage(
             post_id=post_id,
             title=title,
@@ -65,25 +78,27 @@ def create_post(source: Path, repository: PostRepository) -> PostPackage:
             assets=assets,
             route=route[0] if route else None,
             evidence=evidence,
-            caption=f"A hike through {title}. Save it for your next outdoor day.",
+            caption=f"Wanderung: {title}. Speichern für eure nächste Tour!",
             slides=_slides_for_assets(assets, title, route),
-            questions=_review_questions(assets, has_route=route is not None),
+            questions=review_questions(assets, route[0] if route else None),
         )
         repository.save(post)
         repository.save_evidence(post)
         repository.save_manifest(post)
         rendered_post = transition_post(post, PostState.RENDERED)
-        render_post(rendered_post, repository.post_directory(post_id))
+        render_post(rendered_post, post_directory)
         repository.save(rendered_post)
         return rendered_post
     except Exception:
-        shutil.rmtree(post_directory)
+        repository.reset()
         raise
 
 
-def _hike_name(source_root: Path) -> str:
-    # `<hike>/input` is the folder convention that `cli._repository_for_source` also uses.
-    return source_root.parent.name if source_root.name == "input" else source_root.name
+def review_questions(assets: list[SourceAsset], route: RouteSource | None) -> list[str]:
+    questions = ["Distanz, Höhenmeter und Wegbeschreibung vor dem Veröffentlichen prüfen."]
+    if route is None and not any(asset.is_route_screenshot for asset in assets):
+        questions.append("Komoot-GPX-Export ergänzen, wenn Routendaten im Post erscheinen sollen.")
+    return questions
 
 
 def _source_files(source_root: Path) -> tuple[list[Path], Path | None]:
@@ -177,6 +192,28 @@ def _snapshot_route(source_root: Path, source: Path, post_directory: Path) -> Ro
     return route, track
 
 
+def _snapshot_notes(source: Path, post_directory: Path) -> str | None:
+    try:
+        notes = clean_notes(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        raise SourceFolderError(f"Cannot read notes: {source.name}: {error}") from error
+    snapshot = post_directory / "assets" / "source" / NOTES_FILE
+    snapshot.parent.mkdir(parents=True, exist_ok=True)
+    snapshot.write_text(notes + "\n", encoding="utf-8")
+    snapshot.chmod(0o600)
+    return notes or None
+
+
+def _notes_evidence(notes: str) -> Evidence:
+    return Evidence(
+        evidence_id=NOTES_EVIDENCE_ID,
+        value=notes,
+        source_asset_id="notes",
+        source_kind="user_notes",
+        confidence="high",
+    )
+
+
 def _file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -223,7 +260,7 @@ def _evidence_from_route(route: RouteSource, track: RouteTrack) -> list[Evidence
         values["ascent"] = format_elevation(track.ascent_m)
         values["descent"] = format_elevation(track.descent_m)
     if track.duration is not None:
-        values["duration"] = f"{format_duration(track.duration)} (elapsed, including breaks)"
+        values["duration"] = f"{format_duration(track.duration)} (Gesamtzeit inkl. Pausen)"
     evidence = [
         Evidence(
             evidence_id=f"evidence-{route.route_id}-{name}",
@@ -255,7 +292,7 @@ def _slides_for_assets(
         (asset.asset_id, "route" if asset.is_route_screenshot else "photo")
         for asset in _ordered_assets(assets)
     ]
-    entries = [(asset_id, role, f"{role.title()} from {title}") for asset_id, role in roles]
+    entries = [(asset_id, role, default_alt_text(role, title)) for asset_id, role in roles]
     if route is not None:
         entries = _with_route_slide(
             entries, (route[0].route_id, "route", _route_alt_text(title, route[1]))
@@ -276,11 +313,15 @@ def _with_route_slide(
     return [*photos[:position], route_entry, *photos[position:]]
 
 
+def default_alt_text(role: str, title: str) -> str:
+    return f"{'Routenkarte' if role == 'route' else 'Foto'}: {title}"
+
+
 def _route_alt_text(title: str, track: RouteTrack) -> str:
     facts = [format_distance(track.distance_m)]
     if track.ascent_m is not None:
-        facts.append(f"{format_elevation(track.ascent_m)} ascent")
-    return f"Route map and elevation profile of {title}: {', '.join(facts)}"
+        facts.append(f"{format_elevation(track.ascent_m)} Aufstieg")
+    return f"Routenkarte und Höhenprofil: {title}, {', '.join(facts)}"
 
 
 def _ordered_assets(assets: list[SourceAsset]) -> list[SourceAsset]:
@@ -326,10 +367,3 @@ def _explicit_order_index(asset: SourceAsset) -> int | None:
     if match is None:
         return None
     return int(match.group(1))
-
-
-def _review_questions(assets: list[SourceAsset], has_route: bool) -> list[str]:
-    questions = ["Verify route distance, elevation, and directions before publishing."]
-    if not has_route and not any(asset.is_route_screenshot for asset in assets):
-        questions.append("Add a Komoot GPX export if route facts should appear in the post.")
-    return questions

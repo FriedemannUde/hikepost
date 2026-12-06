@@ -6,8 +6,9 @@ Create a local, review-first workflow that turns a folder from one hike into an
 Instagram-ready carousel. The same post package should later support TikTok photo
 posts and, for video packages, YouTube Shorts.
 
-The first version accepts still images plus an optional Komoot GPX export. The
-GPX file is the preferred route source: it yields distance, ascent, descent,
+The first version accepts still images, an optional Komoot GPX export, and an
+optional `notes.md` with the author's facts and tips (parking, fees, difficulty).
+Notes are user-supplied evidence. The GPX file is the preferred route source: it yields distance, ascent, descent,
 elapsed time, and a rendered route slide. A Komoot screenshot is the fallback;
 without either, the draft is a photo story with route facts marked unknown. The
 system must never mutate the supplied source folder.
@@ -16,7 +17,7 @@ system must never mutate the supplied source folder.
 
 For each run, the tool writes a self-contained post bundle below an output folder
 inside the workspace, usually alongside the input path like
-`artifacts/<hike>/output/<post-id>/` (ignored by Git):
+`artifacts/<hike>/output/` (ignored by Git):
 
 ```text
 manifest.json              immutable input and tool versions
@@ -26,6 +27,9 @@ assets/source/             read-only source snapshot, named by content hash
 assets/normalized/         canonical JPEGs for rendering and upload
 rendered/01.jpg … 10.jpg   final 1080 × 1350 carousel slides
 review/index.html          local contact sheet and approval checklist
+creative-brief.json        model input: evidence, notes, brand profile, previews
+proposal.json              model output (kept across --reset-output)
+caption.txt                final caption with hashtags (kept across --reset-output)
 logs/events.jsonl          redacted structured operational events
 ```
 

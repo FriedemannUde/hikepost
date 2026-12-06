@@ -2,8 +2,9 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
+from hikepost.media.fonts import font as load_font
 from hikepost.media.route import (
     RouteTrack,
     format_distance,
@@ -28,11 +29,6 @@ INK = (33, 37, 34)
 MUTED = (112, 117, 111)
 GRID = (214, 210, 200)
 PANEL = (250, 248, 243)
-
-FONT_PATH = Path("/System/Library/Fonts/Avenir Next.ttc")
-FONT_INDEX = {"bold": 0, "demibold": 2, "medium": 5}
-
-Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +132,7 @@ def _draw_marker(
 def _draw_title(draw: ImageDraw.ImageDraw, title: str, width: int) -> None:
     padding_x, padding_y = 30, 16
     for size in range(46, 26, -2):
-        font = _font(size, "demibold")
+        font = load_font(size, "demibold")
         if draw.textlength(title, font=font) <= width - 2 * MARGIN - 2 * padding_x:
             break
     left, top, right, bottom = draw.textbbox((MARGIN + padding_x, 0), title, font=font, anchor="la")
@@ -151,7 +147,7 @@ def _draw_title(draw: ImageDraw.ImageDraw, title: str, width: int) -> None:
 
 
 def _draw_attribution(draw: ImageDraw.ImageDraw, attribution: str, width: int) -> None:
-    font = _font(17, "medium")
+    font = load_font(17, "medium")
     left, top, right, bottom = draw.textbbox((0, 0), attribution, font=font)
     x = width - 14 - (right - left)
     y = MAP_HEIGHT - 12 - (bottom - top)
@@ -163,14 +159,14 @@ def _draw_attribution(draw: ImageDraw.ImageDraw, attribution: str, width: int) -
 
 
 def _draw_stats(draw: ImageDraw.ImageDraw, track: RouteTrack, width: int) -> None:
-    items = [(format_distance(track.distance_m), "DISTANCE")]
+    items = [(format_distance(track.distance_m), "DISTANZ")]
     if track.ascent_m is not None and track.descent_m is not None:
-        items.append((format_elevation(track.ascent_m), "ASCENT"))
-        items.append((format_elevation(track.descent_m), "DESCENT"))
+        items.append((format_elevation(track.ascent_m), "AUFSTIEG"))
+        items.append((format_elevation(track.descent_m), "ABSTIEG"))
     if track.duration is not None:
-        items.append((format_duration(track.duration), "DURATION"))
+        items.append((format_duration(track.duration), "DAUER"))
     column_width = (width - 2 * MARGIN) / len(items)
-    value_font, label_font = _font(48, "bold"), _font(21, "demibold")
+    value_font, label_font = load_font(48, "bold"), load_font(21, "demibold")
     for index, (value, label) in enumerate(items):
         x = MARGIN + index * column_width
         draw.text((x, MAP_HEIGHT + 40), value, font=value_font, fill=INK)
@@ -207,13 +203,6 @@ def _draw_profile(
     draw.line((left, bottom, right, bottom), fill=GRID, width=2)
     smooth = overlay.resize((chart_width, chart_height), Image.Resampling.LANCZOS)
     canvas.paste(smooth, (left, top), smooth)
-    font = _font(24, "demibold")
+    font = load_font(24, "demibold")
     for elevation, y in ((highest, top), (lowest, bottom)):
         draw.text((left - 16, y), format_elevation(elevation), font=font, fill=MUTED, anchor="rm")
-
-
-def _font(size: int, weight: str) -> Font:
-    try:
-        return ImageFont.truetype(FONT_PATH, size, index=FONT_INDEX[weight])
-    except OSError:
-        return ImageFont.load_default(size=size)

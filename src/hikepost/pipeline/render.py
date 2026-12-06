@@ -2,15 +2,17 @@ import html
 import textwrap
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 from hikepost.config import tile_cache_directory
 from hikepost.domain.models import PostPackage, Slide
+from hikepost.media.fonts import font
 from hikepost.media.route import read_route
 from hikepost.media.route_slide import render_route_slide
 from hikepost.media.tiles import OPEN_TOPO_MAP
 
 CANVAS_SIZE = (1080, 1350)
+ROLE_LABELS = {"photo": "Foto", "route": "Route"}
 
 
 def render_post(post: PostPackage, post_directory: Path) -> PostPackage:
@@ -71,10 +73,26 @@ def _komoot_route_map_content(image: Image.Image) -> Image.Image:
 
 def _draw_overlay(canvas: Image.Image, text: str) -> None:
     draw = ImageDraw.Draw(canvas, "RGBA")
-    draw.rounded_rectangle((48, 930, 1032, 1278), radius=32, fill=(0, 0, 0, 165))
-    font = ImageFont.load_default(size=52)
-    lines = textwrap.wrap(text, width=28)
-    draw.multiline_text((88, 984), "\n".join(lines), font=font, fill="white", spacing=18)
+    overlay_font = font(52, "demibold")
+    wrapped = "\n".join(textwrap.wrap(text, width=28))
+    left, top, right, bottom = draw.multiline_textbbox(
+        (0, 0), wrapped, font=overlay_font, spacing=14
+    )
+    margin, padding = 48, 34
+    box_bottom = canvas.height - 72
+    box_top = box_bottom - (bottom - top) - 2 * padding
+    draw.rounded_rectangle(
+        (margin, box_top, margin + (right - left) + 2 * padding, box_bottom),
+        radius=28,
+        fill=(0, 0, 0, 150),
+    )
+    draw.multiline_text(
+        (margin + padding - left, box_top + padding - top),
+        wrapped,
+        font=overlay_font,
+        fill="white",
+        spacing=14,
+    )
 
 
 def _write_review_page(post: PostPackage, post_directory: Path) -> None:
@@ -83,7 +101,8 @@ def _write_review_page(post: PostPackage, post_directory: Path) -> None:
     slides = "\n".join(
         f'<figure><img src="../rendered/{slide.ordinal:02d}.jpg" '
         f'alt="{html.escape(slide.alt_text)}">'
-        f"<figcaption>{slide.ordinal}. {html.escape(slide.role)}</figcaption></figure>"
+        f"<figcaption>{slide.ordinal}. {html.escape(ROLE_LABELS.get(slide.role, slide.role))}"
+        "</figcaption></figure>"
         for slide in post.slides
     )
     questions = "".join(f"<li>{html.escape(question)}</li>" for question in post.questions)
@@ -91,13 +110,16 @@ def _write_review_page(post: PostPackage, post_directory: Path) -> None:
         "body{font-family:system-ui;margin:2rem;max-width:1200px}"
         ".slides{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}"
         "figure{margin:0}img{width:100%;height:auto}figcaption{padding:.4rem 0}"
+        ".caption{white-space:pre-wrap;max-width:65ch}"
     )
     page = (
         "<!doctype html>\n"
-        f'<html lang="en"><meta charset="utf-8"><title>{html.escape(post.title)}</title>\n'
+        f'<html lang="de"><meta charset="utf-8"><title>{html.escape(post.title)}</title>\n'
         f"<style>{styles}</style>\n"
-        f"<h1>{html.escape(post.title)}</h1><p>{html.escape(post.caption)}</p>\n"
-        f"<h2>Review before approval</h2><ul>{questions}</ul>"
+        f"<h1>{html.escape(post.title)}</h1>"
+        f'<p>Status: {html.escape(post.state.value)}</p><p class="caption">'
+        f"{html.escape(post.caption)}</p>\n"
+        f"<h2>Vor der Freigabe prüfen</h2><ul>{questions}</ul>"
         f'<div class="slides">{slides}</div></html>'
     )
     path = review_directory / "index.html"

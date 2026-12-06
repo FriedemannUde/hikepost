@@ -25,10 +25,13 @@ draft mechanism: calling publish makes the post live and an un-published
 container expires. Therefore the POC's review happens locally, with an explicit
 publish command only after approval.
 
-Meta must retrieve image URLs, so a local folder is insufficient for export. Add
-a user-owned HTTPS media host later, with object keys that are random, a verified
-domain, strict upload scope, and short-lived URLs where compatible with the
-provider. The platform adapter must not make arbitrary URLs public.
+Meta must retrieve image URLs, so a local folder is insufficient for export. The
+media host is Backblaze B2 (chosen for hard daily spend caps, set to $0): a private
+bucket and a bucket-restricted application key in the Keychain. `hikepost` uploads
+under a random prefix, hands Meta download links that expire after one hour, and
+deletes the files afterwards; a bucket lifecycle rule removes leftovers. Links
+carry a token and are never logged. Sources: [B2 native API](https://www.backblaze.com/apidocs/introduction-to-the-b2-native-api)
+and [caps and alerts](https://www.backblaze.com/docs/en/cloud-storage-data-caps-and-alerts).
 
 Implement `instagram insights sync` as read-only: list owned media and fetch
 media/account insight fields permitted for that account and media type, persist
@@ -37,10 +40,15 @@ Do not calculate recommendations in the POC. Metric availability varies by media
 type and API version, so the command should request only documented available
 fields and retain the raw API field name.
 
-Setup: create a Meta developer app, add the relevant Instagram product, connect
-the professional account as required by the selected Meta login path, configure
-OAuth redirect URL(s), request only the publish/read scopes needed, and complete
-Meta review if the app will serve anyone beyond accounts with a permitted role.
+Setup (chosen path: API setup with unified login): a Meta developer app in
+development mode, connected to a business portfolio that holds the Instagram
+Creator account and the app. A portfolio system user (role Employee) gets both
+assets assigned and a never-expiring token with only the basic-profile and
+content-publish permissions. No Facebook Page, OAuth redirect, or app review is
+needed while only role holders use the app. `hikepost auth instagram` prompts for
+the account ID and token, verifies them against `graph.facebook.com` (account
+lookup and `content_publishing_limit`, which needs the publish permission), and
+stores them in the Keychain. Revoke the token at the system user to cut access.
 
 Sources: [Meta Instagram content-publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [Meta Instagram API documentation](https://developers.facebook.com/docs/instagram-api/), and [Instagram API Postman collection](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api).
 

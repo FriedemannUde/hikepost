@@ -1,35 +1,55 @@
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+LANGUAGE = "de-DE"
+NOTES_FILE = "notes.md"
+MAX_HIKE_NAME_LENGTH = 80
+FORBIDDEN_NAME_CHARACTERS = frozenset('/\\:*?"<>|')
+
+
+class InvalidHikeNameError(ValueError):
+    pass
+
 
 @dataclass(frozen=True, slots=True)
-class AppPaths:
-    workspace: Path
-    output_root: Path | None = None
+class HikePaths:
+    name: str
+    root: Path
 
     @property
-    def posts(self) -> Path:
-        if self.output_root is not None:
-            return self.output_root
-        return self.workspace / "artifacts" / "output"
+    def input(self) -> Path:
+        return self.root / "input"
 
-    def create(self) -> None:
-        self.posts.mkdir(parents=True, exist_ok=True)
-        self.posts.chmod(0o700)
+    @property
+    def output(self) -> Path:
+        return self.root / "output"
+
+    @property
+    def notes(self) -> Path:
+        return self.input / NOTES_FILE
+
+
+def artifacts_directory(workspace: Path) -> Path:
+    return workspace.resolve() / "artifacts"
+
+
+def hike_paths(workspace: Path, name: str) -> HikePaths:
+    clean = unicodedata.normalize("NFC", name).strip()
+    if (
+        not clean
+        or len(clean) > MAX_HIKE_NAME_LENGTH
+        or not clean.isprintable()
+        or clean.startswith(".")
+        or any(character in FORBIDDEN_NAME_CHARACTERS for character in clean)
+    ):
+        raise InvalidHikeNameError(f"Invalid hike name: {name!r}")
+    return HikePaths(name=clean, root=artifacts_directory(workspace) / clean)
+
+
+def brand_profile_path(workspace: Path) -> Path:
+    return workspace.resolve() / "config" / "brand-profile.md"
 
 
 def tile_cache_directory() -> Path:
     return Path.home() / "Library" / "Caches" / "hikepost" / "tiles"
-
-
-def paths_for_workspace(workspace: Path, output_root: Path | None = None) -> AppPaths:
-    resolved_workspace = workspace.resolve()
-    if output_root is not None:
-        return AppPaths(
-            workspace=resolved_workspace,
-            output_root=output_root.resolve(),
-        )
-    return AppPaths(
-        workspace=resolved_workspace,
-        output_root=resolved_workspace / "artifacts" / "output",
-    )
