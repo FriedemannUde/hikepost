@@ -1,9 +1,9 @@
-import math
-from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
+from hikepost.media.basemap import ATTRIBUTION, draw_base_map, draw_labels, load_features
+from hikepost.media.fonts import Font
 from hikepost.media.fonts import font as load_font
 from hikepost.media.route import (
     RouteTrack,
@@ -12,150 +12,141 @@ from hikepost.media.route import (
     format_elevation,
     haversine_m,
 )
-from hikepost.media.tiles import TILE_SIZE, TileSource, stitch_tiles
+from hikepost.media.terrain import load_terrain
+from hikepost.media.tiles import tile_client
+from hikepost.media.viewport import fit_viewport
 
-MAP_HEIGHT = 960
-ROUTE_BOX = (90, 180, 990, 900)
-# Upscaling tiles keeps map labels legible on a phone; the zoom is picked to stay in range.
-MIN_TILE_SCALE = 1.4
-MAX_TILE_SCALE = 2 * MIN_TILE_SCALE
+MAP_HEIGHT = 1010
+CARD_TOP = 960
+CARD_RADIUS = 44
+ROUTE_BOX = (100, 250, 980, 900)
+HEADER_HEIGHT = 230
 SUPERSAMPLE = 3
 SAME_PLACE_M = 150
-MARGIN = 60
+MARGIN = 64
 
-ROUTE_COLOR = (232, 89, 36)
-START_COLOR = (46, 125, 50)
-INK = (33, 37, 34)
-MUTED = (112, 117, 111)
-GRID = (214, 210, 200)
-PANEL = (250, 248, 243)
+ACCENT = (20, 72, 180)
+INK = (24, 28, 32)
+MUTED = (120, 126, 132)
+FAINT = (160, 164, 168)
+HAIRLINE = (228, 230, 232)
+WHITE = (255, 255, 255)
 
-
-@dataclass(frozen=True, slots=True)
-class Viewport:
-    zoom: int
-    scale: float
-    left: float
-    top: float
-
-    def project(self, latitude: float, longitude: float) -> tuple[float, float]:
-        x, y = _world_pixel(latitude, longitude, self.zoom)
-        return (x - self.left) * self.scale, (y - self.top) * self.scale
+Point = tuple[float, float]
 
 
 def render_route_slide(
     track: RouteTrack,
     title: str,
     size: tuple[int, int],
-    tiles: TileSource,
     cache_directory: Path,
 ) -> Image.Image:
     width, height = size
-    canvas = Image.new("RGB", size, PANEL)
-    viewport = _fit_viewport(track, tiles.max_zoom)
-    base_map = stitch_tiles(
-        tiles,
-        viewport.zoom,
-        viewport.left,
-        viewport.top,
-        width / viewport.scale,
-        MAP_HEIGHT / viewport.scale,
-        cache_directory,
+    map_size = (width, MAP_HEIGHT)
+    viewport = fit_viewport(
+        [(point.latitude, point.longitude) for point in track.points], ROUTE_BOX
     )
-    canvas.paste(base_map.resize((width, MAP_HEIGHT), Image.Resampling.LANCZOS), (0, 0))
-    _draw_route(canvas, track, viewport)
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    _draw_title(draw, title, width)
-    _draw_attribution(draw, tiles.attribution, width)
-    _draw_stats(draw, track, width)
-    _draw_profile(canvas, track, (MARGIN + 130, MAP_HEIGHT + 175, width - MARGIN, height - 55))
-    return canvas
+    with tile_client() as client:
+        features = load_features(client, viewport, map_size, cache_directory)
+        terrain = load_terrain(client, viewport, map_size, cache_directory)
+    route = [viewport.project(point.latitude, point.longitude) for point in track.points]
+    markers = _markers(track, route)
 
-
-def _fit_viewport(track: RouteTrack, max_zoom: int) -> Viewport:
-    world = [_world_pixel(point.latitude, point.longitude, 0) for point in track.points]
-    min_x, max_x = min(x for x, _ in world), max(x for x, _ in world)
-    min_y, max_y = min(y for _, y in world), max(y for _, y in world)
-    box_left, box_top, box_right, box_bottom = ROUTE_BOX
-    fit_at_zoom_0 = min(
-        (box_right - box_left) / max(max_x - min_x, 1e-9),
-        (box_bottom - box_top) / max(max_y - min_y, 1e-9),
-    )
-    zoom = max(0, min(max_zoom, math.floor(math.log2(fit_at_zoom_0 / MIN_TILE_SCALE))))
-    scale = min(fit_at_zoom_0 / 2**zoom, MAX_TILE_SCALE)
-    center_x = (min_x + max_x) / 2 * 2**zoom
-    center_y = (min_y + max_y) / 2 * 2**zoom
-    return Viewport(
-        zoom=zoom,
-        scale=scale,
-        left=center_x - (box_left + box_right) / 2 / scale,
-        top=center_y - (box_top + box_bottom) / 2 / scale,
-    )
-
-
-def _world_pixel(latitude: float, longitude: float, zoom: int) -> tuple[float, float]:
-    size = TILE_SIZE * 2**zoom
-    sine = math.sin(math.radians(max(-85.05112878, min(85.05112878, latitude))))
-    x = (longitude + 180) / 360 * size
-    y = (0.5 - math.log((1 + sine) / (1 - sine)) / (4 * math.pi)) * size
-    return x, y
-
-
-def _draw_route(canvas: Image.Image, track: RouteTrack, viewport: Viewport) -> None:
-    width = canvas.width
-    overlay = Image.new("RGBA", (width * SUPERSAMPLE, MAP_HEIGHT * SUPERSAMPLE), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    line = [
-        (x * SUPERSAMPLE, y * SUPERSAMPLE)
-        for x, y in (viewport.project(point.latitude, point.longitude) for point in track.points)
+    canvas = Image.new("RGBA", size, (*WHITE, 255))
+    base_map = draw_base_map(features, terrain, map_size)
+    _draw_route(base_map, route, markers)
+    title_font = _title_font(title, width)
+    title_box = ImageDraw.Draw(canvas).textbbox((MARGIN, 98), title, font=title_font)
+    reserved: list[tuple[float, float, float, float]] = [
+        (MARGIN - 8, 60, title_box[2] + 16, title_box[3] + 12)
     ]
-    draw.line(line, fill=(255, 255, 255, 235), width=15 * SUPERSAMPLE, joint="curve")
-    draw.line(line, fill=(*ROUTE_COLOR, 255), width=9 * SUPERSAMPLE, joint="curve")
-    start, end = track.points[0], track.points[-1]
-    if haversine_m(start, end) > SAME_PLACE_M:
-        _draw_marker(draw, line[-1], INK)
-    _draw_marker(draw, line[0], START_COLOR)
-    smooth = overlay.resize((width, MAP_HEIGHT), Image.Resampling.LANCZOS)
-    map_area = canvas.crop((0, 0, width, MAP_HEIGHT)).convert("RGBA")
-    canvas.paste(Image.alpha_composite(map_area, smooth).convert("RGB"), (0, 0))
+    reserved += [(x - 26, y - 26, x + 26, y + 26) for (x, y), _ in markers]
+    draw_labels(base_map, features, route, reserved, (10, 20, width - 10, CARD_TOP - 30))
+    canvas.paste(base_map, (0, 0))
+    _draw_header(canvas, title, title_font)
+    _draw_card(canvas, track)
+    return canvas.convert("RGB")
 
 
-def _draw_marker(
-    draw: ImageDraw.ImageDraw, center: tuple[float, float], color: tuple[int, ...]
+def _markers(track: RouteTrack, route: list[Point]) -> list[tuple[Point, tuple[int, int, int]]]:
+    markers = [(route[0], ACCENT)]
+    if haversine_m(track.points[0], track.points[-1]) > SAME_PLACE_M:
+        markers.insert(0, (route[-1], INK))
+    return markers
+
+
+def _draw_route(
+    image: Image.Image, route: list[Point], markers: list[tuple[Point, tuple[int, int, int]]]
 ) -> None:
+    size = (image.width * SUPERSAMPLE, image.height * SUPERSAMPLE)
+    line = [(x * SUPERSAMPLE, y * SUPERSAMPLE) for x, y in route]
+    layer = Image.new("RGBA", size)
+    ImageDraw.Draw(layer).line(
+        [(x, y + 3 * SUPERSAMPLE) for x, y in line],
+        fill=(0, 0, 0, 90),
+        width=16 * SUPERSAMPLE,
+        joint="curve",
+    )
+    layer = layer.filter(ImageFilter.GaussianBlur(5 * SUPERSAMPLE))
+    draw = ImageDraw.Draw(layer)
+    draw.line(line, fill=(*WHITE, 255), width=13 * SUPERSAMPLE, joint="curve")
+    draw.line(line, fill=(*ACCENT, 255), width=8 * SUPERSAMPLE, joint="curve")
+    for (x, y), color in markers:
+        _draw_marker(layer, (x * SUPERSAMPLE, y * SUPERSAMPLE), color)
+    image.alpha_composite(layer.resize(image.size, Image.Resampling.LANCZOS))
+
+
+def _draw_marker(layer: Image.Image, center: Point, color: tuple[int, int, int]) -> None:
     x, y = center
-    outer, inner = 21 * SUPERSAMPLE, 15 * SUPERSAMPLE
-    draw.ellipse((x - outer, y - outer, x + outer, y + outer), fill=(255, 255, 255, 255))
-    draw.ellipse((x - inner, y - inner, x + inner, y + inner), fill=(*color, 255))
+    shadow = Image.new("RGBA", layer.size)
+    radius = 24 * SUPERSAMPLE
+    offset = 3 * SUPERSAMPLE
+    ImageDraw.Draw(shadow).ellipse(
+        (x - radius, y - radius + offset, x + radius, y + radius + offset), fill=(0, 0, 0, 110)
+    )
+    layer.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(4 * SUPERSAMPLE)))
+    draw = ImageDraw.Draw(layer)
+    for ring_radius, fill in ((20, WHITE), (14, color), (6, WHITE)):
+        radius = ring_radius * SUPERSAMPLE
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=(*fill, 255))
 
 
-def _draw_title(draw: ImageDraw.ImageDraw, title: str, width: int) -> None:
-    padding_x, padding_y = 30, 16
-    for size in range(46, 26, -2):
-        font = load_font(size, "demibold")
-        if draw.textlength(title, font=font) <= width - 2 * MARGIN - 2 * padding_x:
-            break
-    left, top, right, bottom = draw.textbbox((MARGIN + padding_x, 0), title, font=font, anchor="la")
-    text_height = bottom - top
-    chip_top = 56
+def _title_font(title: str, width: int) -> Font:
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+    for size in range(68, 36, -2):
+        font = load_font(size, "bold")
+        if draw.textlength(title, font=font) <= width - 2 * MARGIN:
+            return font
+    return load_font(36, "bold")
+
+
+def _draw_header(canvas: Image.Image, title: str, title_font: Font) -> None:
+    canvas.alpha_composite(_vertical_gradient((canvas.width, HEADER_HEIGHT), WHITE, 225, 0))
+    draw = ImageDraw.Draw(canvas)
+    draw.text((MARGIN, 66), "WANDERROUTE", font=load_font(22, "demibold"), fill=ACCENT)
+    draw.text((MARGIN - 2, 98), title, font=title_font, fill=INK)
+
+
+def _draw_card(canvas: Image.Image, track: RouteTrack) -> None:
+    width, height = canvas.size
+    card = (0, CARD_TOP, width, height + CARD_RADIUS)
+    shadow = Image.new("RGBA", canvas.size)
+    ImageDraw.Draw(shadow).rounded_rectangle(card, CARD_RADIUS, fill=(0, 0, 0, 70))
+    canvas.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(18)))
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle(card, CARD_RADIUS, fill=WHITE)
     draw.rounded_rectangle(
-        (MARGIN, chip_top, right + padding_x, chip_top + text_height + 2 * padding_y),
-        radius=(text_height + 2 * padding_y) // 2,
-        fill=(255, 255, 255, 235),
+        (width / 2 - 34, CARD_TOP + 16, width / 2 + 34, CARD_TOP + 22), 3, fill=HAIRLINE
     )
-    draw.text((MARGIN + padding_x, chip_top + padding_y - top), title, font=font, fill=INK)
-
-
-def _draw_attribution(draw: ImageDraw.ImageDraw, attribution: str, width: int) -> None:
-    font = load_font(17, "medium")
-    left, top, right, bottom = draw.textbbox((0, 0), attribution, font=font)
-    x = width - 14 - (right - left)
-    y = MAP_HEIGHT - 12 - (bottom - top)
-    draw.rectangle(
-        (x - 8, y - 5 + top, width, MAP_HEIGHT),
-        fill=(255, 255, 255, 190),
+    _draw_stats(draw, track, width)
+    _draw_profile(canvas, track, (MARGIN, CARD_TOP + 180, width - MARGIN, height - 64))
+    draw.text(
+        (width - MARGIN, height - 26),
+        ATTRIBUTION,
+        font=load_font(14, "medium"),
+        fill=FAINT,
+        anchor="rs",
     )
-    draw.text((x - left, y), attribution, font=font, fill=MUTED)
 
 
 def _draw_stats(draw: ImageDraw.ImageDraw, track: RouteTrack, width: int) -> None:
@@ -166,11 +157,13 @@ def _draw_stats(draw: ImageDraw.ImageDraw, track: RouteTrack, width: int) -> Non
     if track.duration is not None:
         items.append((format_duration(track.duration), "DAUER"))
     column_width = (width - 2 * MARGIN) / len(items)
-    value_font, label_font = load_font(48, "bold"), load_font(21, "demibold")
+    value_font, label_font = load_font(44, "bold"), load_font(21, "medium")
     for index, (value, label) in enumerate(items):
         x = MARGIN + index * column_width
-        draw.text((x, MAP_HEIGHT + 40), value, font=value_font, fill=INK)
-        draw.text((x, MAP_HEIGHT + 106), label, font=label_font, fill=MUTED)
+        if index:
+            draw.line((x - 22, CARD_TOP + 58, x - 22, CARD_TOP + 140), fill=HAIRLINE, width=2)
+        draw.text((x, CARD_TOP + 56), label, font=label_font, fill=MUTED)
+        draw.text((x, CARD_TOP + 86), value, font=value_font, fill=INK)
 
 
 def _draw_profile(
@@ -186,23 +179,50 @@ def _draw_profile(
     highest = max(elevation for _, elevation in profile)
     span = max(highest - lowest, 1.0)
     chart_width, chart_height = right - left, bottom - top
+    headroom = 0.08
     points = [
         (
             distance / track.distance_m * chart_width * SUPERSAMPLE,
-            (1 - (elevation - lowest) / span) * chart_height * SUPERSAMPLE,
+            (headroom + (1 - headroom) * (1 - (elevation - lowest) / span))
+            * chart_height
+            * SUPERSAMPLE,
         )
         for distance, elevation in profile
     ]
-    overlay = Image.new("RGBA", (chart_width * SUPERSAMPLE, chart_height * SUPERSAMPLE))
-    chart = ImageDraw.Draw(overlay)
-    floor = chart_height * SUPERSAMPLE
-    chart.polygon([(0, floor), *points, (points[-1][0], floor)], fill=(*ROUTE_COLOR, 60))
-    chart.line(points, fill=(*ROUTE_COLOR, 255), width=4 * SUPERSAMPLE, joint="curve")
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    draw.line((left, top, right, top), fill=GRID, width=2)
-    draw.line((left, bottom, right, bottom), fill=GRID, width=2)
-    smooth = overlay.resize((chart_width, chart_height), Image.Resampling.LANCZOS)
-    canvas.paste(smooth, (left, top), smooth)
-    font = load_font(24, "demibold")
-    for elevation, y in ((highest, top), (lowest, bottom)):
-        draw.text((left - 16, y), format_elevation(elevation), font=font, fill=MUTED, anchor="rm")
+    chart_size = (chart_width * SUPERSAMPLE, chart_height * SUPERSAMPLE)
+    floor = chart_size[1]
+    mask = Image.new("L", chart_size)
+    ImageDraw.Draw(mask).polygon([(0, floor), *points, (points[-1][0], floor)], fill=255)
+    chart = Image.new("RGBA", chart_size)
+    chart.paste(_vertical_gradient(chart_size, ACCENT, 110, 8), (0, 0), mask)
+    ImageDraw.Draw(chart).line(points, fill=(*ACCENT, 255), width=4 * SUPERSAMPLE, joint="curve")
+    draw = ImageDraw.Draw(canvas)
+    for y in (top + headroom * chart_height, bottom):
+        for x in range(left, right, 14):
+            draw.line((x, y, min(x + 6, right), y), fill=HAIRLINE, width=2)
+    canvas.alpha_composite(
+        chart.resize((chart_width, chart_height), Image.Resampling.LANCZOS), (left, top)
+    )
+    font = load_font(20, "demibold")
+    draw.text(
+        (right, top + headroom * chart_height - 8),
+        f"max. {format_elevation(highest)}",
+        font=font,
+        fill=MUTED,
+        anchor="rb",
+    )
+    draw.text((left, bottom + 8), format_elevation(lowest), font=font, fill=MUTED, anchor="lt")
+
+
+def _vertical_gradient(
+    size: tuple[int, int], color: tuple[int, int, int], top_alpha: int, bottom_alpha: int
+) -> Image.Image:
+    width, height = size
+    alpha = Image.new("L", (1, height))
+    for y in range(height):
+        t = y / max(height - 1, 1)
+        eased = t * t * (3 - 2 * t)
+        alpha.putpixel((0, y), round(top_alpha + (bottom_alpha - top_alpha) * eased))
+    layer = Image.new("RGBA", size, (*color, 255))
+    layer.putalpha(alpha.resize(size))
+    return layer

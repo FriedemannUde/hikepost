@@ -114,10 +114,12 @@ content. It also strips EXIF from public output by default while retaining the
 private evidence record.
 
 The route slide is drawn from the GPX snapshot: the track on a topographic base
-map, start/end markers, a stats row, and an elevation profile. Base-map tiles come
-from OpenTopoMap and are cached in `~/Library/Caches/hikepost/tiles`; tile
-requests reveal only the map area, never post data. The slide carries the
-required map attribution.
+map, start/end markers, a stats row, and an elevation profile. The base map is
+rendered locally from OpenFreeMap vector tiles (land cover, water, roads, paths,
+places, peaks, huts) and Mapzen Terrain Tiles (light hillshade, contours); labels
+avoid the route, and huts and peaks on it take precedence. Tiles are cached in
+`~/Library/Caches/hikepost/tiles`; tile requests reveal only the map area, never
+post data. The slide carries the required map attribution.
 
 A normal first carousel is: hook/cover; route facts; access or `verify before
 you go`; selected photos; practical notes; and a modest call to action. It need

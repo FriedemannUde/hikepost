@@ -73,6 +73,10 @@ fixtures, or committed configuration.
 
 ## Data and license
 
-Route maps use [OpenTopoMap](https://opentopomap.org/) tiles (© OpenStreetMap
-contributors, SRTM | © OpenTopoMap, CC BY-SA); the attribution is drawn on each
-map slide. Code: [MIT](LICENSE).
+Route maps are drawn locally from free, keyless sources:
+[OpenFreeMap](https://openfreemap.org/) vector tiles (© OpenStreetMap
+contributors, ODbL; © OpenMapTiles schema) and
+[Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS Open
+Data for hillshade and contour lines (sources such as SRTM and EU-DEM; see its
+[attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)).
+The attribution is drawn on each map slide. Code: [MIT](LICENSE).

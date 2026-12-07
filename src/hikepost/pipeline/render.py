@@ -9,7 +9,6 @@ from hikepost.domain.models import PostPackage, Slide
 from hikepost.media.fonts import font
 from hikepost.media.route import read_route
 from hikepost.media.route_slide import render_route_slide
-from hikepost.media.tiles import OPEN_TOPO_MAP
 
 CANVAS_SIZE = (1080, 1350)
 ROLE_LABELS = {"photo": "Foto", "route": "Route"}
@@ -33,7 +32,6 @@ def _slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Imag
             read_route(post_directory / post.route.snapshot_path),
             slide.overlay_text or post.title,
             CANVAS_SIZE,
-            OPEN_TOPO_MAP,
             tile_cache_directory(),
         )
     asset = next(asset for asset in post.assets if asset.asset_id == slide.asset_id)
