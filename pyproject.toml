@@ -4,6 +4,7 @@ version = "0.0.0"
 description = "Local-first hiking social-media post preparation"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
 authors = [{ name = "hikepost contributors" }]
 dependencies = [
   "httpx>=0.28",

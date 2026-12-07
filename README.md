@@ -70,3 +70,9 @@ Target Python version is 3.12 or newer. The project uses `uv`, `ruff`, and
 `mypy`; automated tests are deliberately deferred. See
 [contributing](CONTRIBUTING.md). Do not put credentials in `.env`, source files,
 fixtures, or committed configuration.
+
+## Data and license
+
+Route maps use [OpenTopoMap](https://opentopomap.org/) tiles (© OpenStreetMap
+contributors, SRTM | © OpenTopoMap, CC BY-SA); the attribution is drawn on each
+map slide. Code: [MIT](LICENSE).
