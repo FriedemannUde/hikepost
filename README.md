@@ -66,7 +66,7 @@ Platform commands require user-owned OAuth app configuration and media hosting.
 
 ## Development
 
-Target Python version is 3.12 or newer. The project uses `uv`, `ruff`, and
+Target Python version is 3.13 or newer. The project uses `uv`, `ruff`, and
 `mypy`; automated tests are deliberately deferred. See
 [contributing](CONTRIBUTING.md). Do not put credentials in `.env`, source files,
 fixtures, or committed configuration.

@@ -3,7 +3,7 @@ name = "hikepost"
 version = "0.0.0"
 description = "Local-first hiking social-media post preparation"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 license = "MIT"
 authors = [{ name = "hikepost contributors" }]
 dependencies = [
@@ -31,14 +31,14 @@ dev = [
 ]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py313"
 line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.13"
 strict = true
 warn_unreachable = true
 warn_unused_ignores = true
