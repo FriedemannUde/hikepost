@@ -4,7 +4,7 @@
 
 Python is a strong fit here: local media inspection, image processing, OCR,
 schema validation, CLI design, and HTTP clients are mature and work well in one
-typed codebase. Use Python 3.12+, `uv` for environments and locking, `typer` for
+typed codebase. Use Python 3.13+, `uv` for environments and locking, `typer` for
 the CLI, `pydantic` for boundary schemas, `httpx` for all REST requests, Pillow
 plus a robust text-layout renderer for images. Do not
 introduce an agent framework, an MCP dependency, browser automation, or a social
