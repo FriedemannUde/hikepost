@@ -22,3 +22,6 @@ oauth-client*.json
 .DS_Store
 .idea/
 .vscode/*.local.json
+
+# Personal Claude Code settings
+.claude/settings.local.json
