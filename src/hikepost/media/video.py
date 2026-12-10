@@ -122,6 +122,25 @@ def normalize_video(source: Path, destination: Path, size: tuple[int, int], fit:
     return duration
 
 
+def grade_video(source: Path, destination: Path, cube: Path) -> None:
+    """Apply a .cube colour LUT to a normalized slide video; audio is copied."""
+    escaped = str(cube).replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    _run(
+        [
+            "-i",
+            str(source),
+            "-vf",
+            f"lut3d=file='{escaped}',format=yuv420p",
+            *H264_OUTPUT,
+            "-c:a",
+            "copy",
+            str(destination),
+        ]
+    )
+    destination.chmod(0o600)
+
+
 def write_poster(source: Path, destination: Path, at_seconds: float) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     _run(

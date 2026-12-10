@@ -333,12 +333,17 @@ def _slides_for_assets(
 ) -> list[Slide]:
     roles = [(asset.asset_id, slide_role(asset)) for asset in _ordered_assets(assets)]
     entries = [(asset_id, role, default_alt_text(role, title)) for asset_id, role in roles]
-    # A route video (Komoot flyover) already shows the route; the GPX map stays available.
-    has_route_video = any(asset.is_video and asset.is_route_screenshot for asset in assets)
-    if route is not None and not has_route_video:
+    # A route video (Komoot flyover) closes the carousel, after the highlight.
+    route_video_ids = {
+        asset.asset_id for asset in assets if asset.is_video and asset.is_route_screenshot
+    }
+    closing = [entry for entry in entries if entry[0] in route_video_ids]
+    entries = [entry for entry in entries if entry[0] not in route_video_ids]
+    if route is not None:
         entries = _with_route_slide(
             entries, (route[0].route_id, "route", _route_alt_text(title, route[1]))
         )
+    entries = [*entries[: 10 - len(closing)], *closing]
     return [
         Slide(ordinal=ordinal, asset_id=asset_id, role=role, overlay_text=None, alt_text=alt_text)
         for ordinal, (asset_id, role, alt_text) in enumerate(entries[:10], start=1)

@@ -75,6 +75,8 @@ class Slide(StrictModel):
     role: str
     overlay_text: str | None = None
     alt_text: str
+    # Strength of the colour look; route slides are never graded.
+    look_strength: float = Field(default=1.0, ge=0, le=1.5)
 
 
 class Publication(StrictModel):
