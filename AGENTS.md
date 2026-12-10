@@ -26,6 +26,10 @@ Read the relevant design documents before changing this project.
   before it reaches code, prompts, storage, logs, or a remote API.
 - Redact secrets and signed URLs. Never place credentials in source, Git, logs,
   fixtures, artifacts, prompts, or CLI output.
+- Declare dependencies in `pyproject.toml` and install them with `uv` into the
+  project's `.venv`. Never install software globally (Homebrew, `sudo`,
+  `pip --user`, `npm -g`); prefer a package that bundles a needed binary. If a
+  system tool is unavoidable, name it and leave its installation to the user.
 - Use official OAuth and JSON REST. Do not add MCP, browser automation, cookie
   extraction, HTML scraping, social-media SDKs, or implicit publishing.
 
