@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hikepost.config import NOTES_FILE
+from hikepost.config import ELEVATION_LOOP_TOLERANCE_M, NOTES_FILE
 from hikepost.domain.models import (
     Evidence,
     PostPackage,
@@ -19,9 +19,8 @@ from hikepost.media.images import inspect_image, normalize_image
 from hikepost.media.route import (
     RouteFileError,
     RouteTrack,
+    elevation_facts,
     format_distance,
-    format_duration,
-    format_elevation,
     read_route,
 )
 from hikepost.media.video import VideoError, inspect_video, normalize_video, write_poster
@@ -298,12 +297,11 @@ def _evidence_from_assets(assets: list[SourceAsset]) -> list[Evidence]:
 
 
 def _evidence_from_route(route: RouteSource, track: RouteTrack) -> list[Evidence]:
-    values = {"distance": format_distance(track.distance_m)}
-    if track.ascent_m is not None and track.descent_m is not None:
-        values["ascent"] = format_elevation(track.ascent_m)
-        values["descent"] = format_elevation(track.descent_m)
-    if track.duration is not None:
-        values["duration"] = f"{format_duration(track.duration)} (Gesamtzeit inkl. Pausen)"
+    # Walking time is left out on purpose: captions and slides never state it.
+    values = {
+        "distance": format_distance(track.distance_m),
+        **dict(elevation_facts(track, ELEVATION_LOOP_TOLERANCE_M)),
+    }
     evidence = [
         Evidence(
             evidence_id=f"evidence-{route.route_id}-{name}",
@@ -367,9 +365,12 @@ def default_alt_text(role: str, title: str) -> str:
 
 
 def _route_alt_text(title: str, track: RouteTrack) -> str:
+    labels = {"elevation": "Höhenmeter", "ascent": "Aufstieg", "descent": "Abstieg"}
     facts = [format_distance(track.distance_m)]
-    if track.ascent_m is not None:
-        facts.append(f"{format_elevation(track.ascent_m)} Aufstieg")
+    facts += [
+        f"{value} {labels[key]}"
+        for key, value in elevation_facts(track, ELEVATION_LOOP_TOLERANCE_M)
+    ]
     return f"Routenkarte und Höhenprofil: {title}, {', '.join(facts)}"
 
 

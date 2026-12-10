@@ -2,13 +2,14 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from hikepost.config import ELEVATION_LOOP_TOLERANCE_M
 from hikepost.media.basemap import ATTRIBUTION, draw_base_map, draw_labels, load_features
 from hikepost.media.fonts import Font
 from hikepost.media.fonts import font as load_font
 from hikepost.media.route import (
     RouteTrack,
+    elevation_facts,
     format_distance,
-    format_duration,
     format_elevation,
     haversine_m,
 )
@@ -16,6 +17,7 @@ from hikepost.media.terrain import load_terrain
 from hikepost.media.tiles import tile_client
 from hikepost.media.viewport import fit_viewport
 
+ELEVATION_LABELS = {"elevation": "HÖHENMETER", "ascent": "AUFSTIEG", "descent": "ABSTIEG"}
 MAP_HEIGHT = 1010
 CARD_TOP = 960
 CARD_RADIUS = 44
@@ -150,12 +152,12 @@ def _draw_card(canvas: Image.Image, track: RouteTrack) -> None:
 
 
 def _draw_stats(draw: ImageDraw.ImageDraw, track: RouteTrack, width: int) -> None:
+    # No walking time: it depends too much on the walker to be a useful fact.
     items = [(format_distance(track.distance_m), "DISTANZ")]
-    if track.ascent_m is not None and track.descent_m is not None:
-        items.append((format_elevation(track.ascent_m), "AUFSTIEG"))
-        items.append((format_elevation(track.descent_m), "ABSTIEG"))
-    if track.duration is not None:
-        items.append((format_duration(track.duration), "DAUER"))
+    items += [
+        (value, ELEVATION_LABELS[key])
+        for key, value in elevation_facts(track, ELEVATION_LOOP_TOLERANCE_M)
+    ]
     column_width = (width - 2 * MARGIN) / len(items)
     value_font, label_font = load_font(44, "bold"), load_font(21, "medium")
     for index, (value, label) in enumerate(items):
