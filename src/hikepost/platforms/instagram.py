@@ -33,6 +33,13 @@ class InstagramCredentials:
 
 
 @dataclass(frozen=True, slots=True)
+class CarouselItem:
+    url: str
+    alt_text: str
+    is_video: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class PublishingQuota:
     used: int
     total: int
@@ -143,21 +150,18 @@ class InstagramClient:
     def create_carousel(
         self,
         user_id: str,
-        items: Sequence[tuple[str, str]],
+        items: Sequence[CarouselItem],
         caption: str,
     ) -> str:
-        """Create child containers from (image URL, alt text) pairs and their carousel parent.
+        """Create child containers and their carousel parent; waits for video processing.
 
         Nothing is public until `publish` is called; unpublished containers expire.
         """
         _require_user_id(user_id)
-        children = [
-            self._post(
-                f"/{user_id}/media",
-                {"image_url": url, "is_carousel_item": "true", "alt_text": alt_text},
-            )
-            for url, alt_text in items
-        ]
+        children = [self._post(f"/{user_id}/media", _child_fields(item)) for item in items]
+        for child, item in zip(children, items, strict=True):
+            if item.is_video:
+                self.wait_until_ready(child)
         return self._post(
             f"/{user_id}/media",
             {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption},
@@ -176,9 +180,9 @@ class InstagramClient:
             if status == "FINISHED":
                 return
             if status in {"ERROR", "EXPIRED", "PUBLISHED"}:
-                raise InstagramError(f"Carousel container is {status}")
+                raise InstagramError(f"Media container is {status}")
             if time.monotonic() > deadline:
-                raise InstagramError("Instagram did not finish processing the carousel in time")
+                raise InstagramError("Instagram did not finish processing the media in time")
             time.sleep(CONTAINER_POLL_SECONDS)
 
     def publish(self, user_id: str, container_id: str) -> str:
@@ -230,6 +234,13 @@ class InstagramClient:
         message = str(error.get("message", "no details")).replace(self._token, "[token]")
         message = URL_PATTERN.sub("[url]", message)
         return f"code {code}, {message[:MAX_ERROR_MESSAGE_LENGTH]}"
+
+
+def _child_fields(item: CarouselItem) -> dict[str, str]:
+    # Instagram accepts alt text for images only.
+    if item.is_video:
+        return {"media_type": "VIDEO", "video_url": item.url, "is_carousel_item": "true"}
+    return {"image_url": item.url, "is_carousel_item": "true", "alt_text": item.alt_text}
 
 
 def _require_user_id(user_id: str) -> None:

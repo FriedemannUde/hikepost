@@ -1,0 +1,190 @@
+import logging
+import re
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import imageio_ffmpeg  # type: ignore[import-untyped]
+from PIL import Image
+
+# Instagram carousel videos: H.264/AAC in MP4, 3–60 s, 23–60 fps.
+MIN_DURATION_SECONDS = 3.0
+MAX_DURATION_SECONDS = 60.0
+FRAME_RATE = 30
+FFMPEG_TIMEOUT_SECONDS = 600
+PREVIEW_FRAMES = 4
+# Rotated phone videos make imageio-ffmpeg log a harmless size mismatch.
+logging.getLogger("imageio_ffmpeg").setLevel(logging.ERROR)
+H264_OUTPUT = (
+    "-c:v",
+    "libx264",
+    "-profile:v",
+    "high",
+    "-preset",
+    "medium",
+    "-crf",
+    "20",
+    "-maxrate",
+    "8M",
+    "-bufsize",
+    "16M",
+    "-map_metadata",
+    "-1",
+    "-movflags",
+    "+faststart",
+)
+BLACK_PATTERN = re.compile(r"black_start:(\d+(?:\.\d+)?) black_end:(\d+(?:\.\d+)?)")
+
+
+class VideoError(Exception):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class VideoDetails:
+    width: int
+    height: int
+    duration_seconds: float
+    has_audio: bool
+
+
+def inspect_video(path: Path) -> VideoDetails:
+    frames = imageio_ffmpeg.read_frames(str(path))
+    try:
+        meta = next(frames)
+    except (OSError, RuntimeError, StopIteration) as error:
+        raise VideoError(f"Cannot read video: {path.name}") from error
+    finally:
+        frames.close()
+    width, height = meta.get("size") or (0, 0)
+    duration = float(meta.get("duration") or 0)
+    if width <= 0 or height <= 0 or duration <= 0:
+        raise VideoError(f"Video has no picture: {path.name}")
+    return VideoDetails(
+        width=int(width),
+        height=int(height),
+        duration_seconds=duration,
+        has_audio=bool(meta.get("audio_codec")),
+    )
+
+
+def normalize_video(source: Path, destination: Path, size: tuple[int, int], fit: bool) -> float:
+    """Encode a 4:5 H.264/AAC slide video and return its duration.
+
+    `fit` keeps the whole picture on a blurred backdrop (for route videos whose figures sit at
+    the edges); otherwise the picture is cropped to fill. Trailing black frames are dropped.
+    """
+    details = inspect_video(source)
+    duration = min(_content_end(source, details.duration_seconds), MAX_DURATION_SECONDS)
+    if duration < MIN_DURATION_SECONDS:
+        raise VideoError(f"Video is shorter than {MIN_DURATION_SECONDS:.0f} s: {source.name}")
+    width, height = size
+    fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
+    if fit:
+        picture = (
+            f"[0:v]split[bg][fg];[bg]{fill},boxblur=24:2[bg];"
+            f"[fg]scale={width}:{height}:force_original_aspect_ratio=decrease[fg];"
+            "[bg][fg]overlay=(W-w)/2:(H-h)/2"
+        )
+    else:
+        picture = f"[0:v]{fill}"
+    picture += f",fps={FRAME_RATE},format=yuv420p,setsar=1[v]"
+    inputs = ["-i", str(source)]
+    audio = ["-map", "0:a:0"]
+    if not details.has_audio:
+        inputs += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+        audio = ["-map", "1:a:0"]
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    _run(
+        [
+            *inputs,
+            "-filter_complex",
+            picture,
+            "-map",
+            "[v]",
+            *audio,
+            "-t",
+            f"{duration:.3f}",
+            *H264_OUTPUT,
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            str(destination),
+        ]
+    )
+    destination.chmod(0o600)
+    return duration
+
+
+def write_poster(source: Path, destination: Path, at_seconds: float) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    _run(
+        [
+            "-ss",
+            f"{at_seconds:.3f}",
+            "-i",
+            str(source),
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
+            "-map_metadata",
+            "-1",
+            str(destination),
+        ]
+    )
+    destination.chmod(0o600)
+
+
+def write_video_preview(source: Path, destination: Path, duration: float, max_side: int) -> None:
+    """A strip of frames across the video, so a reviewer or model sees its course."""
+    frame_height = max_side // 2
+    with tempfile.TemporaryDirectory() as directory:
+        frames: list[Image.Image] = []
+        for index in range(PREVIEW_FRAMES):
+            path = Path(directory) / f"{index}.jpg"
+            write_poster(source, path, duration * (index + 0.5) / PREVIEW_FRAMES)
+            with Image.open(path) as still:
+                image = still.convert("RGB")
+            image.thumbnail((max_side, frame_height), Image.Resampling.LANCZOS)
+            frames.append(image)
+    strip = Image.new("RGB", (sum(frame.width for frame in frames), frame_height), "black")
+    left = 0
+    for frame in frames:
+        strip.paste(frame, (left, 0))
+        left += frame.width
+    strip.thumbnail((max_side * 2, max_side), Image.Resampling.LANCZOS)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    strip.save(destination, format="JPEG", quality=85, optimize=True)
+    destination.chmod(0o600)
+
+
+def _content_end(source: Path, duration: float) -> float:
+    """End of the video without a trailing black segment (e.g. an app's logo outro)."""
+    result = _run(
+        ["-i", str(source), "-vf", "blackdetect=d=0.5:pix_th=0.10", "-an", "-f", "null", "-"]
+    )
+    segments = [(float(start), float(end)) for start, end in BLACK_PATTERN.findall(result)]
+    if segments and segments[-1][1] >= duration - 0.2:
+        return segments[-1][0]
+    return duration
+
+
+def _run(arguments: list[str]) -> str:
+    command = [imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-nostdin", "-y", *arguments]
+    try:
+        completed = subprocess.run(
+            command, capture_output=True, text=True, timeout=FFMPEG_TIMEOUT_SECONDS, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise VideoError("ffmpeg could not run") from error
+    if completed.returncode != 0:
+        last_line = (completed.stderr.strip().splitlines() or ["no details"])[-1]
+        raise VideoError(f"ffmpeg failed: {last_line[:200]}")
+    return completed.stderr

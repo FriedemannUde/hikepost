@@ -11,7 +11,8 @@ setup](docs/agent-tooling.md) for Codex, Copilot, and Claude Code.
 
 ## First proof of concept
 
-Input: `artifacts/<hike>/input/` with hike photos, at most one Komoot GPX export,
+Input: `artifacts/<hike>/input/` with hike photos and optional short videos (e.g. a
+Komoot flyover export), at most one Komoot GPX export,
 and `notes.md` with the author's facts and tips. A Komoot screenshot is the fallback
 route source when no GPX file is present.
 

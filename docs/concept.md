@@ -6,10 +6,11 @@ Create a local, review-first workflow that turns a folder from one hike into an
 Instagram-ready carousel. The same post package should later support TikTok photo
 posts and, for video packages, YouTube Shorts.
 
-The first version accepts still images, an optional Komoot GPX export, and an
-optional `notes.md` with the author's facts and tips (parking, fees, difficulty).
+The first version accepts still images, short videos (MOV/MP4, 3–60 s), an
+optional Komoot GPX export, and an optional `notes.md` with the author's facts and tips (parking, fees, difficulty).
 Notes are user-supplied evidence. The GPX file is the preferred route source: it yields distance, ascent, descent,
-elapsed time, and a rendered route slide. A Komoot screenshot is the fallback;
+elapsed time, and a rendered route slide. A Komoot flyover video (file name
+contains "komoot") replaces that slide in the default draft. A Komoot screenshot is the fallback;
 without either, the draft is a photo story with route facts marked unknown. The
 system must never mutate the supplied source folder.
 
@@ -24,9 +25,9 @@ manifest.json              immutable input and tool versions
 facts.json                 evidence-backed hike facts and open questions
 post.json                  caption, slide plan, alt text, hashtags, review state
 assets/source/             read-only source snapshot, named by content hash
-assets/normalized/         canonical JPEGs for rendering and upload
-rendered/01.jpg … 10.jpg   final 1080 × 1350 carousel slides
-review/index.html          local contact sheet and approval checklist
+assets/normalized/         canonical JPEGs; videos as 1080 × 1350 H.264/AAC MP4 + poster
+rendered/01.jpg … 10.mp4   final 1080 × 1350 carousel slides (MP4 for video slides)
+review.html                local contact sheet and approval checklist
 creative-brief.json        model input: evidence, notes, brand profile, previews
 proposal.json              model output (kept across --reset-output)
 caption.txt                final caption with hashtags (kept across --reset-output)
@@ -137,7 +138,10 @@ are new immutable versions, with an explicit parent post ID.
 
 ## Scope boundaries
 
-The POC does not edit video, search the web, autonomously publish, fabricate
-access advice, or optimize content from performance data. It is intentionally a
-high-quality preparation tool first. Video/Reel/Short rendering and performance
+The POC edits video only to fit a carousel slide: crop (route videos: fit on a
+blurred backdrop), drop a trailing black outro, cap at 60 s, encode H.264/AAC; no
+overlays on video slides.
+
+It does not search the web, autonomously publish, fabricate access advice, or
+optimize content from performance data. Reel/Short rendering and performance
 recommendations follow only after the post package is stable.

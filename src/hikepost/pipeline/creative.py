@@ -13,7 +13,8 @@ from hikepost.ai.contracts import (
 from hikepost.config import LANGUAGE
 from hikepost.domain.models import PostPackage, PostState, Slide, transition_post
 from hikepost.media.images import write_preview
-from hikepost.pipeline.create import review_questions
+from hikepost.media.video import VideoError, write_video_preview
+from hikepost.pipeline.create import review_questions, slide_role
 from hikepost.pipeline.render import render_post
 from hikepost.storage.posts import PostRepository
 
@@ -30,11 +31,22 @@ def prepare_creative_brief(
     preview_paths: dict[str, str] = {}
     for asset in post.assets:
         relative = Path("assets/preview") / f"{asset.asset_id}.jpg"
-        write_preview(
-            repository.directory / asset.normalized_path,
-            repository.directory / relative,
-            PREVIEW_MAX_SIDE,
-        )
+        if asset.is_video and asset.duration_seconds:
+            try:
+                write_video_preview(
+                    repository.directory / asset.normalized_path,
+                    repository.directory / relative,
+                    asset.duration_seconds,
+                    PREVIEW_MAX_SIDE,
+                )
+            except VideoError:
+                continue
+        else:
+            write_preview(
+                repository.directory / asset.still_path,
+                repository.directory / relative,
+                PREVIEW_MAX_SIDE,
+            )
         preview_paths[asset.asset_id] = relative.as_posix()
     if post.route is not None:
         route_slide = next(
@@ -91,8 +103,7 @@ def apply_proposal(
 def _role(post: PostPackage, asset_id: str) -> str:
     if post.route is not None and asset_id == post.route.route_id:
         return "route"
-    asset = next(asset for asset in post.assets if asset.asset_id == asset_id)
-    return "route" if asset.is_route_screenshot else "photo"
+    return slide_role(next(asset for asset in post.assets if asset.asset_id == asset_id))
 
 
 def _unsupported_quantity_questions(post: PostPackage, proposal: CreativeProposal) -> list[str]:
