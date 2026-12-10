@@ -24,7 +24,8 @@ number in a file name (`1.jpg`, `2 komoot.mp4`) is the preferred slide order.
 If the user hands over a whole day's media and asks the agent to choose, keep only
 the hike's part, follow the tour order, and copy the picks numbered into `input/`.
 Of several takes of one motif, prefer the last: the author repeats a shot until
-satisfied.
+satisfied. Take the original, not an edited version (`IMG_E…`): the colour look
+is applied at render time, and grading an edited image twice overdoes it.
 `hike notes` replaces `input/notes.md`; to add facts later, rerun it with the full
 text.
 
@@ -53,6 +54,10 @@ relative to `output/`). Then write `output/proposal.json` matching
 - `slides` in display order, each with an `asset_id` from the brief, optional
   `overlay_text` (not on videos), and German `alt_text` describing the image. A
   video's preview is a strip of frames across its course.
+- Optional `look_strength` per slide (0–1.5, default 1.0): the colour look that
+  deepens blue sky and glacier, green meadows and golden foliage. Lower it for
+  pale colours that must stay apart (milky water next to sand); 0 leaves the slide
+  as shot. Route slides are never graded.
 - `claims`: every factual statement with its `evidence_ids`; facts come only from
   evidence (GPX values, EXIF, `evidence-notes`). Never invent access, parking,
   prices, difficulty, or conditions.

@@ -1,17 +1,21 @@
 import html
 import shutil
+import tempfile
 import textwrap
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
 from hikepost.config import REVIEW_PAGE_FILE, tile_cache_directory
-from hikepost.domain.models import PostPackage, Slide
+from hikepost.domain.models import PostPackage, Slide, SourceAsset
 from hikepost.media.fonts import font
+from hikepost.media.look import apply_look, look_key, write_cube
 from hikepost.media.route import read_route
 from hikepost.media.route_slide import render_route_slide
+from hikepost.media.video import grade_video
 
 CANVAS_SIZE = (1080, 1350)
+GRADED_DIRECTORY = Path("assets") / "graded"
 ROLE_LABELS = {"photo": "Foto", "route": "Route", "video": "Video"}
 
 
@@ -46,7 +50,32 @@ def _video_asset_path(post: PostPackage, post_directory: Path, slide: Slide) -> 
     asset = next((asset for asset in post.assets if asset.asset_id == slide.asset_id), None)
     if asset is None or not asset.is_video:
         return None
-    return post_directory / asset.normalized_path
+    source = post_directory / asset.normalized_path
+    if not _is_graded(slide):
+        return source
+    graded = post_directory / _graded_path(asset, slide, ".mp4")
+    if not graded.exists():
+        # ffmpeg's filter syntax cannot take the spaces of a post folder name in a path.
+        with tempfile.TemporaryDirectory() as directory:
+            cube = Path(directory) / "look.cube"
+            write_cube(slide.look_strength, cube)
+            grade_video(source, graded, cube)
+    if asset.poster_path:
+        poster = post_directory / _graded_path(asset, slide, ".jpg")
+        if not poster.exists():
+            with Image.open(post_directory / asset.poster_path) as image:
+                apply_look(image, slide.look_strength).save(poster, format="JPEG", quality=90)
+            poster.chmod(0o600)
+    return graded
+
+
+def _is_graded(slide: Slide) -> bool:
+    return slide.role != "route" and slide.look_strength > 0
+
+
+def _graded_path(asset: SourceAsset, slide: Slide, suffix: str) -> Path:
+    """Cached graded copy of a video or its poster, keyed by asset and strength."""
+    return GRADED_DIRECTORY / f"{asset.asset_id}-{look_key(slide.look_strength)}{suffix}"
 
 
 def _slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Image.Image:
@@ -60,6 +89,8 @@ def _slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Imag
     asset = next(asset for asset in post.assets if asset.asset_id == slide.asset_id)
     with Image.open(post_directory / asset.normalized_path) as image:
         canvas = _canvas_for_role(image.convert("RGB"), slide.role)
+    if _is_graded(slide):
+        canvas = apply_look(canvas, slide.look_strength)
     if slide.overlay_text:
         _draw_overlay(canvas, slide.overlay_text)
     return canvas
@@ -152,7 +183,8 @@ def _review_media(post: PostPackage, slide: Slide) -> str:
     if asset is None or not asset.is_video:
         return f'<img src="{source}" alt="{label}">'
     # VS Code's preview cannot play H.264; there the poster still shows the slide.
-    poster = f' poster="{asset.poster_path}"' if asset.poster_path else ""
+    poster_path = _graded_path(asset, slide, ".jpg") if _is_graded(slide) else asset.poster_path
+    poster = f' poster="{poster_path}"' if asset.poster_path else ""
     return (
         f'<video src="{source}"{poster} controls playsinline preload="none" '
         f'title="{label}"></video><a href="{source}">Video öffnen</a>'

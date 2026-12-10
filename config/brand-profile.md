@@ -28,6 +28,9 @@ allgemeine Wander-Tags (#wandern, #hiking, #bayern).
 - Danach Fotos im Tourverlauf (Aufnahmezeit, Dateinummer), Highlight zum Schluss –
   gern ein kurzes Überraschungsvideo (z. B. ab ins eiskalte Wasser).
 - Overlay-Text nur, wenn er etwas erklärt; höchstens sechs Wörter.
+- Farblook: blaue Gletscher und Himmel, grüne Wiesen, goldenes Herbstlaub –
+  kräftig, aber natürlich. Standardstärke 1,0, zarte Bilder schwächer.
+  Immer das Original nehmen, nie eine schon bearbeitete Fassung.
 - Verweise in der Caption („siehe Bild 4“) müssen zur Folienreihenfolge passen.
 
 ## Stilbeispiel

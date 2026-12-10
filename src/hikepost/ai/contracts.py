@@ -7,6 +7,7 @@ from typing import Literal, Protocol
 from pydantic import Field, field_validator
 
 from hikepost.domain.models import PostPackage, SourceAsset, StrictModel
+from hikepost.media.look import MAX_LOOK_STRENGTH
 
 MAX_CAPTION_LENGTH = 2200
 MAX_HASHTAGS = 30
@@ -66,6 +67,7 @@ class CreativeSlide(StrictModel):
     asset_id: str
     overlay_text: str | None = Field(default=None, max_length=120)
     alt_text: str = Field(min_length=1, max_length=300)
+    look_strength: float | None = Field(default=None, ge=0, le=MAX_LOOK_STRENGTH)
 
     @field_validator("overlay_text", "alt_text")
     @classmethod

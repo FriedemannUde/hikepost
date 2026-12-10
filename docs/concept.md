@@ -26,6 +26,7 @@ facts.json                 evidence-backed hike facts and open questions
 post.json                  caption, slide plan, alt text, hashtags, review state
 assets/source/             read-only source snapshot, named by content hash
 assets/normalized/         canonical JPEGs; videos as 1080 × 1350 H.264/AAC MP4 + poster
+assets/graded/             video slides and posters with the colour look, per strength
 rendered/01.jpg … 10.mp4   final 1080 × 1350 carousel slides (MP4 for video slides)
 review.html                local contact sheet and approval checklist
 creative-brief.json        model input: evidence, notes, brand profile, previews
@@ -140,7 +141,9 @@ are new immutable versions, with an explicit parent post ID.
 
 The POC edits video only to fit a carousel slide: crop (route videos: fit on a
 blurred backdrop), drop a trailing black outro, cap at 60 s, encode H.264/AAC; no
-overlays on video slides.
+overlays on video slides. Photos and videos share one deterministic colour look
+(a 3D LUT: gentle contrast, highlight roll-off, vibrance for blue, turquoise,
+green and gold) with a strength per slide; there is no per-image retouching.
 
 It does not search the web, autonomously publish, fabricate access advice, or
 optimize content from performance data. Reel/Short rendering and performance

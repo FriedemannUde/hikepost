@@ -13,6 +13,7 @@ from hikepost.ai.contracts import (
 from hikepost.config import LANGUAGE
 from hikepost.domain.models import PostPackage, PostState, Slide, transition_post
 from hikepost.media.images import write_preview
+from hikepost.media.look import DEFAULT_LOOK_STRENGTH
 from hikepost.media.video import VideoError, write_video_preview
 from hikepost.pipeline.create import review_questions, slide_role
 from hikepost.pipeline.render import render_post
@@ -79,6 +80,9 @@ def apply_proposal(
             role=_role(post, slide.asset_id),
             overlay_text=slide.overlay_text,
             alt_text=slide.alt_text,
+            look_strength=(
+                DEFAULT_LOOK_STRENGTH if slide.look_strength is None else slide.look_strength
+            ),
         )
         for ordinal, slide in enumerate(proposal.slides, start=1)
     ]
