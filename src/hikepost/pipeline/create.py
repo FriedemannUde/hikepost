@@ -3,6 +3,7 @@ import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from hikepost.config import NOTES_FILE
 from hikepost.domain.models import (
@@ -23,11 +24,12 @@ from hikepost.media.route import (
     format_elevation,
     read_route,
 )
-from hikepost.pipeline.render import render_post
+from hikepost.media.video import VideoError, inspect_video, normalize_video, write_poster
+from hikepost.pipeline.render import CANVAS_SIZE, render_post
 from hikepost.pipeline.text import clean_notes, display_title
 from hikepost.storage.posts import PostRepository
 
-SOURCE_MEDIA_TYPES = {
+SOURCE_IMAGE_TYPES = {
     ".heic": "image/heic",
     ".heif": "image/heif",
     ".jpeg": "image/jpeg",
@@ -35,6 +37,12 @@ SOURCE_MEDIA_TYPES = {
     ".png": "image/png",
     ".webp": "image/webp",
 }
+SOURCE_VIDEO_TYPES = {
+    ".m4v": "video/x-m4v",
+    ".mov": "video/quicktime",
+    ".mp4": "video/mp4",
+}
+SOURCE_MEDIA_TYPES = SOURCE_IMAGE_TYPES | SOURCE_VIDEO_TYPES
 ROUTE_SUFFIX = ".gpx"
 NOTES_EVIDENCE_ID = "evidence-notes"
 
@@ -116,7 +124,7 @@ def _source_files(source_root: Path) -> tuple[list[Path], Path | None]:
         elif path.suffix.lower() == ROUTE_SUFFIX:
             routes.append(path)
     if not images:
-        raise SourceFolderError("No supported images found")
+        raise SourceFolderError("No supported images or videos found")
     if len(routes) > 1:
         raise SourceFolderError("Expected at most one GPX route file")
     return images, routes[0] if routes else None
@@ -139,35 +147,70 @@ def _snapshot_assets(
         asset_id = f"asset-{index:03d}-{digest[:12]}"
         suffix = source.suffix.lower()
         snapshot_relative = Path("assets/source") / f"{asset_id}{suffix}"
-        normalized_relative = Path("assets/normalized") / f"{asset_id}.jpg"
         snapshot = post_directory / snapshot_relative
         snapshot.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, snapshot)
         snapshot.chmod(0o600)
-        try:
-            details = inspect_image(snapshot)
-            normalize_image(snapshot, post_directory / normalized_relative)
-        except (OSError, ValueError) as error:
-            raise SourceFolderError(f"Cannot read image: {source.name}") from error
-        relative_path = source.relative_to(source_root).as_posix()
-        assets.append(
-            SourceAsset(
-                asset_id=asset_id,
-                original_name=source.name,
-                relative_path=relative_path,
-                snapshot_path=snapshot_relative.as_posix(),
-                normalized_path=normalized_relative.as_posix(),
-                sha256=digest,
-                source_media_type=SOURCE_MEDIA_TYPES[suffix],
-                width=details.width,
-                height=details.height,
-                captured_at=details.captured_at,
-                latitude=details.latitude,
-                longitude=details.longitude,
-                is_route_screenshot=_is_route_screenshot_name(source.name),
-            )
-        )
+        common = {
+            "asset_id": asset_id,
+            "original_name": source.name,
+            "relative_path": source.relative_to(source_root).as_posix(),
+            "snapshot_path": snapshot_relative.as_posix(),
+            "sha256": digest,
+            "source_media_type": SOURCE_MEDIA_TYPES[suffix],
+            "is_route_screenshot": _is_route_screenshot_name(source.name),
+        }
+        if suffix in SOURCE_VIDEO_TYPES:
+            assets.append(_snapshot_video(post_directory, snapshot, common))
+        else:
+            assets.append(_snapshot_image(post_directory, snapshot, common))
     return assets
+
+
+def _snapshot_image(post_directory: Path, snapshot: Path, common: dict[str, Any]) -> SourceAsset:
+    normalized_relative = Path("assets/normalized") / f"{common['asset_id']}.jpg"
+    try:
+        details = inspect_image(snapshot)
+        normalize_image(snapshot, post_directory / normalized_relative)
+    except (OSError, ValueError) as error:
+        raise SourceFolderError(f"Cannot read image: {common['original_name']}") from error
+    return SourceAsset(
+        **common,
+        normalized_path=normalized_relative.as_posix(),
+        width=details.width,
+        height=details.height,
+        captured_at=details.captured_at,
+        latitude=details.latitude,
+        longitude=details.longitude,
+    )
+
+
+def _snapshot_video(post_directory: Path, snapshot: Path, common: dict[str, Any]) -> SourceAsset:
+    """Encode the slide video once; rendering only copies it. Route videos (Komoot flyovers)
+    are fitted, not cropped, so their figures and elevation profile stay visible."""
+    normalized_relative = Path("assets/normalized") / f"{common['asset_id']}.mp4"
+    poster_relative = Path("assets/normalized") / f"{common['asset_id']}.jpg"
+    try:
+        details = inspect_video(snapshot)
+        duration = normalize_video(
+            snapshot,
+            post_directory / normalized_relative,
+            CANVAS_SIZE,
+            fit=common["is_route_screenshot"],
+        )
+        write_poster(post_directory / normalized_relative, post_directory / poster_relative, 0.5)
+    except VideoError as error:
+        raise SourceFolderError(f"{error} ({common['original_name']})") from error
+    return SourceAsset(
+        **common,
+        media_kind="video",
+        normalized_path=normalized_relative.as_posix(),
+        normalized_media_type="video/mp4",
+        poster_path=poster_relative.as_posix(),
+        width=details.width,
+        height=details.height,
+        duration_seconds=round(duration, 2),
+    )
 
 
 def _snapshot_route(source_root: Path, source: Path, post_directory: Path) -> RouteInput:
@@ -288,12 +331,11 @@ def _evidence_from_route(route: RouteSource, track: RouteTrack) -> list[Evidence
 def _slides_for_assets(
     assets: list[SourceAsset], title: str, route: RouteInput | None
 ) -> list[Slide]:
-    roles = [
-        (asset.asset_id, "route" if asset.is_route_screenshot else "photo")
-        for asset in _ordered_assets(assets)
-    ]
+    roles = [(asset.asset_id, slide_role(asset)) for asset in _ordered_assets(assets)]
     entries = [(asset_id, role, default_alt_text(role, title)) for asset_id, role in roles]
-    if route is not None:
+    # A route video (Komoot flyover) already shows the route; the GPX map stays available.
+    has_route_video = any(asset.is_video and asset.is_route_screenshot for asset in assets)
+    if route is not None and not has_route_video:
         entries = _with_route_slide(
             entries, (route[0].route_id, "route", _route_alt_text(title, route[1]))
         )
@@ -313,8 +355,15 @@ def _with_route_slide(
     return [*photos[:position], route_entry, *photos[position:]]
 
 
+def slide_role(asset: SourceAsset) -> str:
+    if asset.is_route_screenshot:
+        return "route"
+    return "video" if asset.is_video else "photo"
+
+
 def default_alt_text(role: str, title: str) -> str:
-    return f"{'Routenkarte' if role == 'route' else 'Foto'}: {title}"
+    labels = {"route": "Route", "video": "Video", "photo": "Foto"}
+    return f"{labels.get(role, 'Foto')}: {title}"
 
 
 def _route_alt_text(title: str, track: RouteTrack) -> str:

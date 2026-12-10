@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,8 +17,15 @@ class PostState(StrEnum):
     PUBLISHED = "published"
 
 
+MediaKind = Literal["image", "video"]
+
+
 class SourceAsset(StrictModel):
+    """A snapshot input file. For a video, `normalized_path` is the encoded slide video and
+    `poster_path` a still frame of it."""
+
     asset_id: str
+    media_kind: MediaKind = "image"
     original_name: str
     relative_path: str
     snapshot_path: str
@@ -31,6 +39,17 @@ class SourceAsset(StrictModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     is_route_screenshot: bool = False
+    duration_seconds: float | None = Field(default=None, gt=0)
+    poster_path: str | None = None
+
+    @property
+    def is_video(self) -> bool:
+        return self.media_kind == "video"
+
+    @property
+    def still_path(self) -> str:
+        """A JPEG of the asset for previews."""
+        return self.poster_path or self.normalized_path
 
 
 class RouteSource(StrictModel):

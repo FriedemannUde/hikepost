@@ -1,29 +1,52 @@
 import html
+import shutil
 import textwrap
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
-from hikepost.config import tile_cache_directory
+from hikepost.config import REVIEW_PAGE_FILE, tile_cache_directory
 from hikepost.domain.models import PostPackage, Slide
 from hikepost.media.fonts import font
 from hikepost.media.route import read_route
 from hikepost.media.route_slide import render_route_slide
 
 CANVAS_SIZE = (1080, 1350)
-ROLE_LABELS = {"photo": "Foto", "route": "Route"}
+ROLE_LABELS = {"photo": "Foto", "route": "Route", "video": "Video"}
+
+
+def slide_file_name(post: PostPackage, slide: Slide) -> str:
+    """The rendered file of a slide: an MP4 for a video asset, otherwise a JPEG."""
+    asset = next((asset for asset in post.assets if asset.asset_id == slide.asset_id), None)
+    suffix = ".mp4" if asset is not None and asset.is_video else ".jpg"
+    return f"{slide.ordinal:02d}{suffix}"
 
 
 def render_post(post: PostPackage, post_directory: Path) -> PostPackage:
     rendered_directory = post_directory / "rendered"
     rendered_directory.mkdir(parents=True, exist_ok=True)
+    names = {slide_file_name(post, slide) for slide in post.slides}
+    for stale in rendered_directory.iterdir():
+        if stale.is_file() and stale.name not in names:
+            stale.unlink()
     for slide in post.slides:
-        output = rendered_directory / f"{slide.ordinal:02d}.jpg"
-        canvas = _slide_canvas(post, post_directory, slide)
-        canvas.save(output, format="JPEG", quality=92, optimize=True)
+        output = rendered_directory / slide_file_name(post, slide)
+        video = _video_asset_path(post, post_directory, slide)
+        if video is not None:
+            shutil.copyfile(video, output)
+        else:
+            canvas = _slide_canvas(post, post_directory, slide)
+            canvas.save(output, format="JPEG", quality=92, optimize=True)
         output.chmod(0o600)
     _write_review_page(post, post_directory)
     return post
+
+
+def _video_asset_path(post: PostPackage, post_directory: Path, slide: Slide) -> Path | None:
+    asset = next((asset for asset in post.assets if asset.asset_id == slide.asset_id), None)
+    if asset is None or not asset.is_video:
+        return None
+    return post_directory / asset.normalized_path
 
 
 def _slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Image.Image:
@@ -94,11 +117,8 @@ def _draw_overlay(canvas: Image.Image, text: str) -> None:
 
 
 def _write_review_page(post: PostPackage, post_directory: Path) -> None:
-    review_directory = post_directory / "review"
-    review_directory.mkdir(parents=True, exist_ok=True)
     slides = "\n".join(
-        f'<figure><img src="../rendered/{slide.ordinal:02d}.jpg" '
-        f'alt="{html.escape(slide.alt_text)}">'
+        f"<figure>{_review_media(post, slide)}"
         f"<figcaption>{slide.ordinal}. {html.escape(ROLE_LABELS.get(slide.role, slide.role))}"
         "</figcaption></figure>"
         for slide in post.slides
@@ -107,7 +127,7 @@ def _write_review_page(post: PostPackage, post_directory: Path) -> None:
     styles = (
         "body{font-family:system-ui;margin:2rem;max-width:1200px}"
         ".slides{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}"
-        "figure{margin:0}img{width:100%;height:auto}figcaption{padding:.4rem 0}"
+        "figure{margin:0}img,video{width:100%;height:auto}figcaption{padding:.4rem 0}"
         ".caption{white-space:pre-wrap;max-width:65ch}"
     )
     page = (
@@ -120,6 +140,20 @@ def _write_review_page(post: PostPackage, post_directory: Path) -> None:
         f"<h2>Vor der Freigabe prüfen</h2><ul>{questions}</ul>"
         f'<div class="slides">{slides}</div></html>'
     )
-    path = review_directory / "index.html"
+    path = post_directory / REVIEW_PAGE_FILE
     path.write_text(page, encoding="utf-8")
     path.chmod(0o600)
+
+
+def _review_media(post: PostPackage, slide: Slide) -> str:
+    source = f"rendered/{slide_file_name(post, slide)}"
+    label = html.escape(slide.alt_text)
+    asset = next((asset for asset in post.assets if asset.asset_id == slide.asset_id), None)
+    if asset is None or not asset.is_video:
+        return f'<img src="{source}" alt="{label}">'
+    # VS Code's preview cannot play H.264; there the poster still shows the slide.
+    poster = f' poster="{asset.poster_path}"' if asset.poster_path else ""
+    return (
+        f'<video src="{source}"{poster} controls playsinline preload="none" '
+        f'title="{label}"></video><a href="{source}">Video öffnen</a>'
+    )

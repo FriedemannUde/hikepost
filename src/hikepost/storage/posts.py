@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 from hikepost.ai.contracts import CreativeBrief
+from hikepost.config import REVIEW_PAGE_FILE
 from hikepost.domain.models import PostPackage
 
 CAPTION_FILE = "caption.txt"
@@ -35,7 +36,7 @@ class PostRepository:
 
     @property
     def review_page(self) -> Path:
-        return self._directory / "review" / "index.html"
+        return self._directory / REVIEW_PAGE_FILE
 
     def exists(self) -> bool:
         return (self._directory / "post.json").is_file()

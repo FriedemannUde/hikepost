@@ -4,6 +4,8 @@ from pathlib import Path
 
 LANGUAGE = "de-DE"
 NOTES_FILE = "notes.md"
+# At the output root: Safari lets a local page load files only from its folder and below.
+REVIEW_PAGE_FILE = "review.html"
 MAX_HIKE_NAME_LENGTH = 80
 FORBIDDEN_NAME_CHARACTERS = frozenset('/\\:*?"<>|')
 

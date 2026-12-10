@@ -23,8 +23,9 @@ ALLOWED_HOST_SUFFIXES = (".backblazeb2.com", ".backblaze.com")  # upload pods us
 REQUIRED_CAPABILITIES = frozenset({"writeFiles", "shareFiles", "deleteFiles"})
 KEYCHAIN_ACCOUNT = "backblaze-b2"
 DOWNLOAD_LINK_SECONDS = 3600
-MAX_UPLOAD_BYTES = 8_000_000
-CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4"}
+# Instagram's limits: 8 MB for images, 100 MB for carousel videos.
+MAX_UPLOAD_BYTES = {"image/jpeg": 8_000_000, "video/mp4": 100_000_000}
 
 
 class MediaHostError(Exception):
@@ -208,9 +209,9 @@ class B2Client:
         content_type = CONTENT_TYPES.get(path.suffix.lower())
         if content_type is None:
             raise MediaHostError(f"Unsupported media type: {path.name}")
+        if path.stat().st_size > MAX_UPLOAD_BYTES[content_type]:
+            raise MediaHostError(f"{path.name} exceeds {MAX_UPLOAD_BYTES[content_type]} bytes")
         data = path.read_bytes()
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise MediaHostError(f"{path.name} exceeds {MAX_UPLOAD_BYTES} bytes")
         target = self._call(
             session, "b2_get_upload_url", {"bucketId": session.bucket_id}, _UploadTarget
         )

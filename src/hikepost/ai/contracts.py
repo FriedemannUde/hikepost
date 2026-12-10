@@ -6,13 +6,13 @@ from typing import Literal, Protocol
 
 from pydantic import Field, field_validator
 
-from hikepost.domain.models import PostPackage, StrictModel
+from hikepost.domain.models import PostPackage, SourceAsset, StrictModel
 
 MAX_CAPTION_LENGTH = 2200
 MAX_HASHTAGS = 30
 HASHTAG_PATTERN = re.compile(r"^#[^\W_]\w*$")
 
-AssetKind = Literal["photo", "route_screenshot", "route_map"]
+AssetKind = Literal["photo", "video", "route_screenshot", "route_video", "route_map"]
 
 
 def _printable_text(value: str, allow_newlines: bool = False) -> str:
@@ -27,6 +27,7 @@ class CreativeAsset(StrictModel):
     kind: AssetKind
     original_name: str
     captured_at: str | None = None
+    duration_seconds: float | None = None
     preview_path: str | None = None
 
 
@@ -118,9 +119,10 @@ def build_creative_brief(
     assets = [
         CreativeAsset(
             asset_id=asset.asset_id,
-            kind="route_screenshot" if asset.is_route_screenshot else "photo",
+            kind=_asset_kind(asset),
             original_name=asset.original_name,
             captured_at=asset.captured_at,
+            duration_seconds=asset.duration_seconds,
             preview_path=preview_paths.get(asset.asset_id),
         )
         for asset in post.assets
@@ -145,8 +147,15 @@ def build_creative_brief(
     )
 
 
+def _asset_kind(asset: SourceAsset) -> AssetKind:
+    if asset.is_video:
+        return "route_video" if asset.is_route_screenshot else "video"
+    return "route_screenshot" if asset.is_route_screenshot else "photo"
+
+
 def validate_creative_proposal(post: PostPackage, proposal: CreativeProposal) -> None:
     asset_ids = {asset.asset_id for asset in post.assets}
+    video_ids = {asset.asset_id for asset in post.assets if asset.is_video}
     if post.route is not None:
         asset_ids.add(post.route.route_id)
     evidence_ids = {evidence.evidence_id for evidence in post.evidence}
@@ -156,6 +165,11 @@ def validate_creative_proposal(post: PostPackage, proposal: CreativeProposal) ->
     for asset_id in slide_assets:
         if asset_id not in asset_ids:
             raise InvalidCreativeProposalError(f"Unknown slide asset: {asset_id}")
+    for slide in proposal.slides:
+        if slide.asset_id in video_ids and slide.overlay_text:
+            raise InvalidCreativeProposalError(
+                f"Video slides take no overlay text: {slide.asset_id}"
+            )
     if len(proposal.full_caption) > MAX_CAPTION_LENGTH:
         raise InvalidCreativeProposalError(
             f"Caption with hashtags exceeds {MAX_CAPTION_LENGTH} characters"

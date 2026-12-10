@@ -17,9 +17,16 @@ NOTES
 ```
 
 `hike new` creates `artifacts/<title>/input/` and opens it in Finder. Ask the user
-to drop the photos and the Komoot GPX export there. A leading number in a file name
-(`1.jpg`, `2 komoot.png`) is the preferred slide order. `hike notes` replaces
-`input/notes.md`; to add facts later, rerun it with the full text.
+to drop the photos, optional videos (MOV/MP4, 3–60 s) and the Komoot GPX export
+there. A Komoot flyover video belongs there with "komoot" in its name. A leading
+number in a file name (`1.jpg`, `2 komoot.mp4`) is the preferred slide order.
+
+If the user hands over a whole day's media and asks the agent to choose, keep only
+the hike's part, follow the tour order, and copy the picks numbered into `input/`.
+Of several takes of one motif, prefer the last: the author repeats a shot until
+satisfied.
+`hike notes` replaces `input/notes.md`; to add facts later, rerun it with the full
+text.
 
 ## 2. Build the draft
 
@@ -27,7 +34,8 @@ to drop the photos and the Komoot GPX export there. A leading number in a file n
 hikepost post create "<title>"
 ```
 
-On "No supported images found", ask the user to add photos. If a post already
+On "No supported images or videos found", ask the user to add photos. Videos are
+encoded once here, which takes a while. If a post already
 exists and the input changed, use `--reset-output`; it keeps `proposal.json` and
 `caption.txt` and re-applies the proposal.
 
@@ -43,7 +51,8 @@ relative to `output/`). Then write `output/proposal.json` matching
 
 - `caption` without hashtags, `hashtags` separately.
 - `slides` in display order, each with an `asset_id` from the brief, optional
-  `overlay_text`, and German `alt_text` describing the image.
+  `overlay_text` (not on videos), and German `alt_text` describing the image. A
+  video's preview is a strip of frames across its course.
 - `claims`: every factual statement with its `evidence_ids`; facts come only from
   evidence (GPX values, EXIF, `evidence-notes`). Never invent access, parking,
   prices, difficulty, or conditions.
