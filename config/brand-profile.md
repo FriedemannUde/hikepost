@@ -11,8 +11,10 @@ Absätze durch Leerzeilen trennen. Höchstens ein Emoji pro Abschnitt.
 2. Insider-Tipp (Start, Parken, Anreise) – nur, wenn die Notizen ihn belegen.
 3. Verlauf oder Varianten der Tour, kurz.
 4. „Mein Tipp:“ – eine persönliche Empfehlung aus den Notizen.
-5. „📍 Tour-Facts:“ – je Fakt eine Zeile: Distanz, Höhenmeter, Schwierigkeit,
-   Anforderungen. Zahlen nur aus GPX-Daten oder Notizen.
+5. „📍 Tour-Facts:“ – je Fakt eine Zeile: Distanz und Höhenmeter (bei Rundtour oder
+   hin und zurück eine Zahl, sonst Auf- und Abstieg). Zahlen nur aus GPX-Daten oder
+   Notizen. Nie eine Gehzeit oder Dauer, keine Schwierigkeit oder Anforderungen und
+   keine Haftungshinweise: Weg, Wetter und Verhältnisse recherchiert jeder selbst.
 6. Optional: Swipe-Teaser auf ein Highlight am Ende des Karussells.
 7. Call-to-Action, z. B. „Speichern für eure nächste …-Tour!“
 

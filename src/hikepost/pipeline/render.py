@@ -149,7 +149,7 @@ def _draw_overlay(canvas: Image.Image, text: str) -> None:
 
 def _write_review_page(post: PostPackage, post_directory: Path) -> None:
     slides = "\n".join(
-        f"<figure>{_review_media(post, slide)}"
+        f"<figure>{_review_media(post, post_directory, slide)}"
         f"<figcaption>{slide.ordinal}. {html.escape(ROLE_LABELS.get(slide.role, slide.role))}"
         "</figcaption></figure>"
         for slide in post.slides
@@ -176,8 +176,10 @@ def _write_review_page(post: PostPackage, post_directory: Path) -> None:
     path.chmod(0o600)
 
 
-def _review_media(post: PostPackage, slide: Slide) -> str:
-    source = f"rendered/{slide_file_name(post, slide)}"
+def _review_media(post: PostPackage, post_directory: Path, slide: Slide) -> str:
+    name = f"rendered/{slide_file_name(post, slide)}"
+    # Slide files keep their names across renders; the version stops browsers showing a stale copy.
+    source = f"{name}?v={(post_directory / name).stat().st_mtime_ns}"
     label = html.escape(slide.alt_text)
     asset = next((asset for asset in post.assets if asset.asset_id == slide.asset_id), None)
     if asset is None or not asset.is_video:

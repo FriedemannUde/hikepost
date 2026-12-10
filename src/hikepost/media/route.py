@@ -1,7 +1,6 @@
 import math
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 
@@ -19,7 +18,6 @@ class TrackPoint:
     latitude: float
     longitude: float
     elevation: float | None
-    time: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +26,6 @@ class RouteTrack:
     cumulative_distances_m: tuple[float, ...]
     ascent_m: float | None
     descent_m: float | None
-    duration: timedelta | None
 
     @property
     def distance_m(self) -> float:
@@ -80,9 +77,17 @@ def format_elevation(meters: float) -> str:
     return f"{round(meters):,} m".replace(",", ".")
 
 
-def format_duration(duration: timedelta) -> str:
-    minutes = int(duration.total_seconds() // 60)
-    return f"{minutes // 60}:{minutes % 60:02d} h"
+def elevation_facts(track: RouteTrack, loop_tolerance_m: float) -> list[tuple[str, str]]:
+    """Elevation as (key, value) pairs: one "elevation" figure when the route ends near its
+    start height (a loop or out-and-back), otherwise "ascent" and "descent"."""
+    if track.ascent_m is None or track.descent_m is None:
+        return []
+    if abs(track.ascent_m - track.descent_m) < loop_tolerance_m:
+        return [("elevation", format_elevation(track.ascent_m))]
+    return [
+        ("ascent", format_elevation(track.ascent_m)),
+        ("descent", format_elevation(track.descent_m)),
+    ]
 
 
 def _points(root: ElementTree.Element, tag: str) -> list[TrackPoint]:
@@ -104,14 +109,10 @@ def _point(element: ElementTree.Element) -> TrackPoint:
     if longitude is None or not -180 <= longitude <= 180:
         raise RouteFileError("GPX point has an invalid longitude")
     elevation: float | None = None
-    time: datetime | None = None
     for child in element:
-        name = _local_name(child.tag)
-        if name == "ele":
+        if _local_name(child.tag) == "ele":
             elevation = _finite(child.text)
-        elif name == "time":
-            time = _timestamp(child.text)
-    return TrackPoint(latitude=latitude, longitude=longitude, elevation=elevation, time=time)
+    return TrackPoint(latitude=latitude, longitude=longitude, elevation=elevation)
 
 
 def _track(points: tuple[TrackPoint, ...]) -> RouteTrack:
@@ -124,7 +125,6 @@ def _track(points: tuple[TrackPoint, ...]) -> RouteTrack:
         cumulative_distances_m=tuple(distances),
         ascent_m=ascent,
         descent_m=descent,
-        duration=_duration(points),
     )
 
 
@@ -137,13 +137,6 @@ def _elevation_change(points: tuple[TrackPoint, ...]) -> tuple[float | None, flo
     return sum(delta for delta in deltas if delta > 0), -sum(delta for delta in deltas if delta < 0)
 
 
-def _duration(points: tuple[TrackPoint, ...]) -> timedelta | None:
-    start, end = points[0].time, points[-1].time
-    if start is None or end is None or end <= start:
-        return None
-    return end - start
-
-
 def _finite(value: str | None) -> float | None:
     if value is None:
         return None
@@ -152,15 +145,6 @@ def _finite(value: str | None) -> float | None:
     except ValueError:
         return None
     return number if math.isfinite(number) else None
-
-
-def _timestamp(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        return datetime.fromisoformat(value.strip())
-    except ValueError:
-        return None
 
 
 def _local_name(tag: str) -> str:

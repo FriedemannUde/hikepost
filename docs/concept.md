@@ -8,9 +8,12 @@ posts and, for video packages, YouTube Shorts.
 
 The first version accepts still images, short videos (MOV/MP4, 3–60 s), an
 optional Komoot GPX export, and an optional `notes.md` with the author's facts and tips (parking, fees, difficulty).
-Notes are user-supplied evidence. The GPX file is the preferred route source: it yields distance, ascent, descent,
-elapsed time, and a rendered route slide. The default draft puts it second; a Komoot
-flyover video (file name contains "komoot") closes the carousel. A Komoot screenshot is the fallback;
+Notes are user-supplied evidence. The GPX file is the preferred route source: it yields distance, elevation and a
+rendered route slide. A route that ends within 100 m of its start height (a loop or
+out-and-back) gets one "Höhenmeter" figure, any other ascent and descent. Walking time
+is never stated: it depends too much on the walker. The default draft puts the route
+slide second; a Komoot flyover video (file name contains "komoot") closes the carousel.
+A Komoot screenshot is the fallback;
 without either, the draft is a photo story with route facts marked unknown. The
 system must never mutate the supplied source folder.
 
