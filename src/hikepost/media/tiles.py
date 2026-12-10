@@ -33,7 +33,7 @@ class TileSource:
 
 TERRAIN_TILES = TileSource(
     name="terrarium",
-    url_template="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+    url_template="https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png",
     max_zoom=15,
     content_type="image/png",
     max_bytes=2_000_000,
