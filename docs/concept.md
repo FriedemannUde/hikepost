@@ -11,8 +11,9 @@ optional Komoot GPX export, and an optional `notes.md` with the author's facts a
 Notes are user-supplied evidence. The GPX file is the preferred route source: it yields distance, elevation and a
 rendered route slide. A route that ends within 100 m of its start height (a loop or
 out-and-back) gets one "Höhenmeter" figure, any other ascent and descent. Walking time
-is never stated: it depends too much on the walker. A Komoot flyover video (file name
-contains "komoot") replaces that slide in the default draft. A Komoot screenshot is the fallback;
+is never stated: it depends too much on the walker. The default draft puts the route
+slide second; a Komoot flyover video (file name contains "komoot") closes the carousel.
+A Komoot screenshot is the fallback;
 without either, the draft is a photo story with route facts marked unknown. The
 system must never mutate the supplied source folder.
 
