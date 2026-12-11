@@ -1,8 +1,7 @@
 # Platform integration research
 
-Research checked 2026-11-01. Reconfirm versions, limits, scopes, and review
-requirements directly in provider documentation immediately before implementing;
-these APIs change frequently.
+Reconfirm versions, limits, scopes, and review requirements directly in provider
+documentation immediately before implementing; these APIs change frequently.
 
 ## Common decision
 
@@ -54,8 +53,8 @@ Sources: [Meta Instagram content-publishing guide](https://developers.facebook.c
 
 ## TikTok
 
-Checked 2026-12-11. TikTok posts are uploaded by hand: `hikepost tiktok export`
-writes the photos and caption locally and calls no API.
+TikTok posts are uploaded by hand: `hikepost tiktok export` writes the photos and
+caption locally and calls no API.
 
 The Content Posting API would offer drafts (`MEDIA_UPLOAD`) and Direct Post, but does
 not suit this tool:
@@ -66,9 +65,9 @@ not suit this tool:
   bucket's token links are unlikely to satisfy.
 
 A photo post takes up to 35 JPEG/WebP images and no videos, so the export uses
-stills. It keeps the 4:5 slides: 9:16 also leaves bars on tall screens and crops
-more, while 4:5 fits between the app's controls (checked on an iPhone 15). TikTok
-documents no hashtag limit; the cap of five follows third-party reports.
+stills. The slides stay 4:5, which fits between the app's controls and crops less
+than 9:16. TikTok documents no hashtag limit; the cap of five follows third-party
+reports.
 
 For read-only statistics, the `video.list` scope and `video/query` API can return
 listed fields such as views, likes, comments, and shares for the authorized
