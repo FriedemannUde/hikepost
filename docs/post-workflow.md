@@ -58,6 +58,10 @@ relative to `output/`). Then write `output/proposal.json` matching
   deepens blue sky and glacier, green meadows and golden foliage. Lower it for
   pale colours that must stay apart (milky water next to sand); 0 leaves the slide
   as shot. Route slides are never graded.
+- Optional `crop_x`, `crop_y` per photo slide (0 left/top to 1 right/bottom, default
+  0.5): where the 4:5 crop sits in the original. The previews show uncropped photos;
+  for each, choose the crop that keeps people and the main motif whole, landscape
+  photos above all, and check it in the rendered slides.
 - `claims`: every factual statement with its `evidence_ids`; facts come only from
   evidence (GPX values, EXIF, `evidence-notes`). Never invent access, parking,
   prices, difficulty, or conditions.
@@ -100,5 +104,25 @@ post). The API cannot attach music to carousels, and finding a location's Page I
 needs Meta's reviewed Page Public Metadata Access feature. If a run fails after
 the carousel was created, rerunning refuses when the earlier container went live;
 ask the user to check Instagram instead of retrying.
+
+## 7. Export for TikTok
+
+When the user wants the approved or published post on TikTok:
+
+```text
+hikepost tiktok export "<title>"
+```
+
+This writes `output/tiktok/`: the 4:5 slides as photos and a caption with at most
+five hashtags. Video slides become stills named `…-standbild.jpg`; a Komoot flyover
+is dropped when there is a GPX route slide.
+
+Look at every still. Report the stills with real photos that could replace them, and
+captions that refer to a video. To reorder, swap, or reframe, write
+`output/tiktok.json` matching `TikTokPlan` in
+[export](../src/hikepost/pipeline/export.py) and export again: its `slides` replace
+the post's.
+
+The user uploads the photos in the TikTok app and adds music and the location there.
 
 `hikepost hike list` shows all hikes and their post state.

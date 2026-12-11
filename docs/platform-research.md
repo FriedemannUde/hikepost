@@ -54,20 +54,21 @@ Sources: [Meta Instagram content-publishing guide](https://developers.facebook.c
 
 ## TikTok
 
-Register a TikTok for Developers app, enable the Content Posting API, configure a
-redirect URI, and request the smallest approved scopes. TikTok Login Kit is OAuth
-2.0: after consent, exchange an authorization code for access and refresh tokens.
-Their documentation states that a user access token is short-lived and its refresh
-token must be rotated/stored securely.
+Checked 2026-12-11. TikTok posts are uploaded by hand: `hikepost tiktok export`
+writes the photos and caption locally and calls no API.
 
-For the desired review flow, use the Content Posting Upload capability, not Direct
-Post. For photos, `/v2/post/publish/content/init/` with `post_mode=MEDIA_UPLOAD`
-uploads a photo package and sends the creator an inbox notification to continue
-editing/posting in TikTok. It supports up to 35 remote photo URLs but accepts only
-`PULL_FROM_URL`; the URLs must be public and from a verified app domain/prefix.
-Direct Post uses `video.publish`, requires an explicit creator choice of privacy
-and interaction settings, and unaudited clients are limited to private viewing.
-It is a later opt-in feature, not a default.
+The Content Posting API would offer drafts (`MEDIA_UPLOAD`) and Direct Post, but does
+not suit this tool:
+
+- Its guidelines reject tools that only serve accounts the developer manages;
+  unaudited Direct Post is private-only, and for drafts the rule is undocumented.
+- Photos are `PULL_FROM_URL` from a verified domain or prefix, which the private B2
+  bucket's token links are unlikely to satisfy.
+
+A photo post takes up to 35 JPEG/WebP images and no videos, so the export uses
+stills. It keeps the 4:5 slides: 9:16 also leaves bars on tall screens and crops
+more, while 4:5 fits between the app's controls (checked on an iPhone 15). TikTok
+documents no hashtag limit; the cap of five follows third-party reports.
 
 For read-only statistics, the `video.list` scope and `video/query` API can return
 listed fields such as views, likes, comments, and shares for the authorized

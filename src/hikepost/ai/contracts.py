@@ -68,6 +68,8 @@ class CreativeSlide(StrictModel):
     overlay_text: str | None = Field(default=None, max_length=120)
     alt_text: str = Field(min_length=1, max_length=300)
     look_strength: float | None = Field(default=None, ge=0, le=MAX_LOOK_STRENGTH)
+    crop_x: float = Field(default=0.5, ge=0, le=1)
+    crop_y: float = Field(default=0.5, ge=0, le=1)
 
     @field_validator("overlay_text", "alt_text")
     @classmethod
@@ -172,6 +174,8 @@ def validate_creative_proposal(post: PostPackage, proposal: CreativeProposal) ->
             raise InvalidCreativeProposalError(
                 f"Video slides take no overlay text: {slide.asset_id}"
             )
+        if slide.asset_id in video_ids and (slide.crop_x, slide.crop_y) != (0.5, 0.5):
+            raise InvalidCreativeProposalError(f"Video slides take no crop: {slide.asset_id}")
     if len(proposal.full_caption) > MAX_CAPTION_LENGTH:
         raise InvalidCreativeProposalError(
             f"Caption with hashtags exceeds {MAX_CAPTION_LENGTH} characters"

@@ -31,8 +31,10 @@ from hikepost.hosting.b2 import (
     save_credentials,
 )
 from hikepost.media.tiles import TileFetchError
+from hikepost.media.video import VideoError
 from hikepost.pipeline.create import SourceFolderError, create_post
 from hikepost.pipeline.creative import apply_proposal, load_proposal, prepare_creative_brief
+from hikepost.pipeline.export import ExportError, export_tiktok
 from hikepost.pipeline.hikes import create_hike, list_hikes, write_notes
 from hikepost.pipeline.publish import PublishError, publish_post, slide_files
 from hikepost.pipeline.render import render_post
@@ -51,11 +53,13 @@ post_app = typer.Typer(no_args_is_help=True, help="Build, refine, and approve a 
 auth_app = typer.Typer(no_args_is_help=True, help="Store and check credentials.")
 media_app = typer.Typer(no_args_is_help=True, help="Stage media on Backblaze B2.")
 instagram_app = typer.Typer(no_args_is_help=True, help="Publish approved posts to Instagram.")
+tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
 app.add_typer(auth_app, name="auth")
 app.add_typer(media_app, name="media")
 app.add_typer(instagram_app, name="instagram")
+app.add_typer(tiktok_app, name="tiktok")
 
 HikeArgument = Annotated[str, typer.Argument(help="Hike title, e.g. 'Höllental'.")]
 JsonOption = Annotated[bool, typer.Option("--json")]
@@ -304,6 +308,30 @@ def instagram_publish(
         "Next: add music and the location in the Instagram app (edit post); the API sets neither.",
         json_output,
     )
+
+
+@tiktok_app.command("export")
+def tiktok_export(title: HikeArgument, json_output: JsonOption = False) -> None:
+    """Write an approved post as photos and a caption to upload in the TikTok app."""
+    repository = _repository(title, json_output)
+    post = _load(repository, json_output)
+    try:
+        export = export_tiktok(post, repository)
+    except (ExportError, TileFetchError, VideoError) as error:
+        _fail(str(error), json_output)
+    folder = _display_path(export.folder)
+    if json_output:
+        result = {"folder": folder, "stills": export.stills}
+        typer.echo(json.dumps(result, ensure_ascii=False))
+        return
+    typer.echo(f"TikTok folder: {folder}")
+    if export.stills:
+        typer.echo(f"Video stills, consider real photos: {', '.join(export.stills)}")
+    typer.echo(
+        "Next: AirDrop it to your phone, upload the photos in order, paste the caption, "
+        "and add music and the location."
+    )
+    subprocess.run(["open", str(export.folder)], check=False)
 
 
 def _transition(title: str, target: PostState, json_output: bool) -> None:
