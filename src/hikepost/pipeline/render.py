@@ -15,6 +15,10 @@ from hikepost.media.route_slide import render_route_slide
 from hikepost.media.video import grade_video, write_poster
 
 CANVAS_SIZE = (1080, 1350)
+# What the Komoot app draws over the map in a screenshot, in pixels.
+KOMOOT_TOP_BAR = 84
+KOMOOT_BOTTOM_PANEL = 586
+KOMOOT_BUTTON_CORNER = 300
 GRADED_DIRECTORY = Path("assets") / "graded"
 ROLE_LABELS = {"photo": "Foto", "route": "Route", "video": "Video"}
 
@@ -126,21 +130,9 @@ def _video_still(asset: SourceAsset, post_directory: Path) -> Image.Image:
 
 def _komoot_route_map_content(image: Image.Image) -> Image.Image:
     width, height = image.size
-    top_crop_px = 84  # don't touch this!
-    bottom_crop_px = 586  # don't touch this!
-    cropped = image.crop((0, top_crop_px, width, height - bottom_crop_px)).convert("RGB")
-
-    white_area_width_px = 300  # don't touch this!
-    white_area_height_px = 300  # don't touch this!
-    if white_area_width_px > 0 and white_area_height_px > 0:
-        remove_x = cropped.width - white_area_width_px
-        remove_y = cropped.height - white_area_height_px
-        background = Image.new(
-            "RGB",
-            (white_area_width_px, white_area_height_px),
-            (255, 255, 255),
-        )
-        cropped.paste(background, (remove_x, remove_y, cropped.width, cropped.height))
+    cropped = image.crop((0, KOMOOT_TOP_BAR, width, height - KOMOOT_BOTTOM_PANEL)).convert("RGB")
+    left, top = (side - KOMOOT_BUTTON_CORNER for side in cropped.size)
+    cropped.paste("white", (left, top, cropped.width, cropped.height))
     return cropped
 
 
