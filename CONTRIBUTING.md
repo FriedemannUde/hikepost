@@ -1,13 +1,16 @@
 # Contributing
 
-Keep changes narrow, typed, and documented. Update the data contract before its
-implementation.
+Follow the [project rules](AGENTS.md). Every change must pass:
 
-Run the static checks in `docs/implementation-plan.md`. Test automation is
-deferred and must not be added without explicit approval. Do not commit source
-media, rendered posts, tokens, client secrets, OAuth callbacks, production API
-responses, or local configuration.
+```text
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src tests
+uv run pytest
+```
 
-For a new remote integration, provide: the official documentation URL, minimal
-scopes, request/response models, redaction behavior, retry/idempotency behavior,
-and an explicit human confirmation point for writes.
+Do not commit source media, rendered posts, credentials, production API responses or
+local configuration.
+
+A new remote integration documents its official API and minimal scopes, and defines
+typed requests and responses, redaction, retries and the confirmation before writes.

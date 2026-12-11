@@ -1,0 +1,54 @@
+# Platforms
+
+Each platform is reached through its official API with delegated authorization,
+never through a scripted browser, session cookies or scraped pages.
+
+## Instagram
+
+Posts go through Meta's Instagram Graph API to a professional Instagram account
+(Business or Creator); personal accounts cannot publish. A carousel takes these
+steps: host JPEGs at reachable HTTPS URLs; create a media container per child;
+create a `CAROUSEL` parent (2–10 children); wait for readiness; then call the
+publish endpoint. The API's two-step container model is not an Instagram app draft
+mechanism: calling publish makes the post live and an un-published container
+expires. Review therefore happens locally, before publishing.
+
+Meta must retrieve image URLs, so a local folder is insufficient for export. The
+media host is Backblaze B2 (chosen for hard daily spend caps, set to $0): a private
+bucket and a bucket-restricted application key in the Keychain. `hikepost` uploads
+under a random prefix, hands Meta download links that expire after one hour, and
+deletes the files afterwards; a bucket lifecycle rule removes leftovers. Links carry
+a token and are never logged. Sources: [B2 native
+API](https://www.backblaze.com/apidocs/introduction-to-the-b2-native-api) and [caps
+and alerts](https://www.backblaze.com/docs/en/cloud-storage-data-caps-and-alerts).
+
+Setup: a Meta developer app in development mode, connected to a business portfolio
+that holds the Instagram Creator account and the app. A portfolio system user (role
+Employee) gets both assets assigned and a never-expiring token with only the
+basic-profile and content-publish permissions. No Facebook Page, OAuth redirect, or
+app review is needed while only role holders use the app. `hikepost auth instagram`
+prompts for the account ID and token, verifies them against `graph.facebook.com`
+(account lookup and `content_publishing_limit`, which needs the publish permission),
+and stores them in the Keychain. Revoke the token at the system user to cut access.
+
+Sources: [Meta Instagram content-publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [Meta Instagram API documentation](https://developers.facebook.com/docs/instagram-api/), and [Instagram API Postman collection](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api).
+
+## TikTok
+
+TikTok posts are uploaded by hand: `hikepost tiktok export` writes the photos and
+caption locally and calls no API.
+
+The Content Posting API would offer drafts (`MEDIA_UPLOAD`) and Direct Post, but
+does not suit this tool:
+
+- Its guidelines reject tools that only serve accounts the developer manages;
+  unaudited Direct Post is private-only, and for drafts the rule is undocumented.
+- Photos are `PULL_FROM_URL` from a verified domain or prefix, which the private B2
+  bucket's token links are unlikely to satisfy.
+
+A photo post takes up to 35 JPEG/WebP images and no videos, so the export uses
+stills. The slides stay 4:5, which fits between the app's controls and crops less
+than 9:16. TikTok documents no hashtag limit; the cap of five follows third-party
+reports.
+
+Sources: [photo upload/direct post](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post) and [content-sharing requirements](https://developers.tiktok.com/docs/en/content-sharing-guidelines).
