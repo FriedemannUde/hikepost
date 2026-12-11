@@ -95,8 +95,10 @@ hikepost instagram publish "<title>" --confirm  # goes live immediately
 ```
 
 The post is public at once and cannot be unpublished from here. Report the printed
-link and remind the user to add music in the Instagram app (edit post); the API
-cannot attach music to carousels. If a run fails after the carousel was created, rerunning refuses when the
-earlier container went live; ask the user to check Instagram instead of retrying.
+link and remind the user to add music and the location in the Instagram app (edit
+post). The API cannot attach music to carousels, and finding a location's Page ID
+needs Meta's reviewed Page Public Metadata Access feature. If a run fails after
+the carousel was created, rerunning refuses when the earlier container went live;
+ask the user to check Instagram instead of retrying.
 
 `hikepost hike list` shows all hikes and their post state.
