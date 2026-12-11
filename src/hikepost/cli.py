@@ -301,7 +301,7 @@ def instagram_publish(
     _echo(
         {"state": published.state, "permalink": link or ""},
         f"Published to @{instagram.username}: {link or 'link unavailable, check Instagram'}\n"
-        "Next: add music in the Instagram app (edit post); the API cannot attach it.",
+        "Next: add music and the location in the Instagram app (edit post); the API sets neither.",
         json_output,
     )
 
