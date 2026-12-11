@@ -26,7 +26,6 @@ src/hikepost/
   ai/                        provider protocol, prompts, structured response parser
   platforms/                 provider-neutral export contract
     instagram.py             documented Graph API adapter
-    tiktok.py                documented Content Posting API adapter
     youtube.py               deferred video adapter
   auth/                      OAuth flow, token lifecycle, keychain boundary
   hosting/                   Backblaze B2 staging with expiring download links
@@ -49,11 +48,11 @@ hikepost post inspect POST_ID
 hikepost post render POST_ID
 hikepost post review POST_ID
 hikepost post approve POST_ID
-hikepost auth login {instagram|tiktok|youtube}
+hikepost auth login {instagram|youtube}
 hikepost auth status [PROVIDER]
 hikepost instagram publish POST_ID --confirm
 hikepost instagram insights sync --since YYYY-MM-DD
-hikepost tiktok upload POST_ID --confirm
+hikepost tiktok export POST_ID
 ```
 
 `create` can orchestrate all local stages, but individual stage commands remain
@@ -130,7 +129,7 @@ small manual acceptance checks while the command surface is still changing.
 3. Add the structured vision/OCR/copy adapter and evidence validation.
 4. Implement Instagram export and metrics read with OAuth and a controlled media
    host. Keep publishing behind approval and `--confirm`.
-5. Implement TikTok draft upload and video support. Add YouTube Shorts only once
+5. Implement the local TikTok export and video support. Add YouTube Shorts only once
    video rendering exists.
 
 Each phase should leave a usable, manually validated command rather than a broad

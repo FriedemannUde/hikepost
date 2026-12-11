@@ -49,6 +49,7 @@ hikepost auth instagram          # once, in your own terminal
 hikepost auth status
 hikepost media test --confirm
 hikepost instagram publish "Höllental" --confirm
+hikepost tiktok export "Höllental"
 ```
 
 The coding agent (Claude Code) is the creative step: it reads the brief and writes
@@ -59,7 +60,6 @@ model-written `proposal.json` and `caption.txt`.
 ## Planned platform commands
 
 ```text
-hikepost tiktok upload "Höllental" --confirm
 hikepost instagram insights sync --since 2026-01-01
 ```
 

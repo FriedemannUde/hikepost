@@ -3,8 +3,8 @@
 ## Purpose
 
 Create a local, review-first workflow that turns a folder from one hike into an
-Instagram-ready carousel. The same post package should later support TikTok photo
-posts and, for video packages, YouTube Shorts.
+Instagram-ready carousel. The same post package also exports to TikTok photo
+posts and should later support, for video packages, YouTube Shorts.
 
 The first version accepts still images, short videos (MOV/MP4, 3–60 s), an
 optional Komoot GPX export, and an optional `notes.md` with the author's facts and tips (parking, fees, difficulty).
@@ -32,6 +32,8 @@ assets/normalized/         canonical JPEGs; videos as 1080 × 1350 H.264/AAC MP4
 assets/graded/             video slides and posters with the colour look, per strength
 rendered/01.jpg … 10.mp4   final 1080 × 1350 carousel slides (MP4 for video slides)
 review.html                local contact sheet and approval checklist
+tiktok.json                optional TikTok selection (kept across --reset-output)
+tiktok/                    photos and caption for manual upload
 creative-brief.json        model input: evidence, notes, brand profile, previews
 proposal.json              model output (kept across --reset-output)
 caption.txt                final caption with hashtags (kept across --reset-output)

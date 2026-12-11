@@ -83,6 +83,8 @@ def apply_proposal(
             look_strength=(
                 DEFAULT_LOOK_STRENGTH if slide.look_strength is None else slide.look_strength
             ),
+            crop_x=slide.crop_x,
+            crop_y=slide.crop_y,
         )
         for ordinal, slide in enumerate(proposal.slides, start=1)
     ]

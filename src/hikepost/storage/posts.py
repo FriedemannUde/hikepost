@@ -10,8 +10,9 @@ from hikepost.domain.models import PostPackage
 
 CAPTION_FILE = "caption.txt"
 PROPOSAL_FILE = "proposal.json"
+TIKTOK_PLAN_FILE = "tiktok.json"
 # Model-written files cost tokens to regenerate, so resets keep them.
-PRESERVED_OUTPUT_FILES = frozenset({CAPTION_FILE, PROPOSAL_FILE})
+PRESERVED_OUTPUT_FILES = frozenset({CAPTION_FILE, PROPOSAL_FILE, TIKTOK_PLAN_FILE})
 
 
 class PostAlreadyExistsError(Exception):
@@ -33,6 +34,10 @@ class PostRepository:
     @property
     def proposal_path(self) -> Path:
         return self._directory / PROPOSAL_FILE
+
+    @property
+    def tiktok_plan_path(self) -> Path:
+        return self._directory / TIKTOK_PLAN_FILE
 
     @property
     def review_page(self) -> Path:

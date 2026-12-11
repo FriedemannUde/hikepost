@@ -77,6 +77,9 @@ class Slide(StrictModel):
     alt_text: str
     # Strength of the colour look; route slides are never graded.
     look_strength: float = Field(default=1.0, ge=0, le=1.5)
+    # Where the crop sits in a picture larger than the slide: 0 left/top, 1 right/bottom.
+    crop_x: float = Field(default=0.5, ge=0, le=1)
+    crop_y: float = Field(default=0.5, ge=0, le=1)
 
 
 class Publication(StrictModel):

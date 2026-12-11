@@ -12,7 +12,7 @@ from hikepost.media.fonts import font
 from hikepost.media.look import apply_look, look_key, write_cube
 from hikepost.media.route import read_route
 from hikepost.media.route_slide import render_route_slide
-from hikepost.media.video import grade_video
+from hikepost.media.video import grade_video, write_poster
 
 CANVAS_SIZE = (1080, 1350)
 GRADED_DIRECTORY = Path("assets") / "graded"
@@ -39,8 +39,7 @@ def render_post(post: PostPackage, post_directory: Path) -> PostPackage:
         if video is not None:
             shutil.copyfile(video, output)
         else:
-            canvas = _slide_canvas(post, post_directory, slide)
-            canvas.save(output, format="JPEG", quality=92, optimize=True)
+            save_slide(slide_canvas(post, post_directory, slide), output)
         output.chmod(0o600)
     _write_review_page(post, post_directory)
     return post
@@ -78,7 +77,13 @@ def _graded_path(asset: SourceAsset, slide: Slide, suffix: str) -> Path:
     return GRADED_DIRECTORY / f"{asset.asset_id}-{look_key(slide.look_strength)}{suffix}"
 
 
-def _slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Image.Image:
+def save_slide(canvas: Image.Image, path: Path) -> None:
+    canvas.save(path, format="JPEG", quality=92, optimize=True)
+    path.chmod(0o600)
+
+
+def slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Image.Image:
+    """The slide as a picture; a video becomes a still."""
     if post.route is not None and slide.asset_id == post.route.route_id:
         return render_route_slide(
             read_route(post_directory / post.route.snapshot_path),
@@ -87,8 +92,19 @@ def _slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Imag
             tile_cache_directory(),
         )
     asset = next(asset for asset in post.assets if asset.asset_id == slide.asset_id)
-    with Image.open(post_directory / asset.normalized_path) as image:
-        canvas = _canvas_for_role(image.convert("RGB"), slide.role)
+    if asset.is_video:
+        picture = _video_still(asset, post_directory)
+    else:
+        with Image.open(post_directory / asset.normalized_path) as image:
+            picture = image.convert("RGB")
+        if slide.role == "route":
+            picture = _komoot_route_map_content(picture)
+    canvas = ImageOps.fit(
+        picture,
+        CANVAS_SIZE,
+        method=Image.Resampling.LANCZOS,
+        centering=(slide.crop_x, slide.crop_y),
+    )
     if _is_graded(slide):
         canvas = apply_look(canvas, slide.look_strength)
     if slide.overlay_text:
@@ -96,11 +112,16 @@ def _slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Imag
     return canvas
 
 
-def _canvas_for_role(image: Image.Image, role: str) -> Image.Image:
-    if role != "route":
-        return ImageOps.fit(image, CANVAS_SIZE, method=Image.Resampling.LANCZOS)
-    route_image = _komoot_route_map_content(image)
-    return ImageOps.fit(route_image, CANVAS_SIZE, method=Image.Resampling.LANCZOS)
+def _video_still(asset: SourceAsset, post_directory: Path) -> Image.Image:
+    duration = asset.duration_seconds or 0
+    # A route video's figures are complete only at its end.
+    seconds = max(duration - 0.5, 0) if asset.is_route_screenshot else duration / 2
+    # From the source, which has more resolution than the encoded slide video.
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "still.jpg"
+        write_poster(post_directory / asset.snapshot_path, path, seconds)
+        with Image.open(path) as image:
+            return image.convert("RGB")
 
 
 def _komoot_route_map_content(image: Image.Image) -> Image.Image:
