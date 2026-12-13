@@ -14,6 +14,7 @@ from hikepost.config import (
     HikePaths,
     InvalidHikeNameError,
     brand_profile_path,
+    edits_media_directory,
     hike_paths,
 )
 from hikepost.domain.models import (
@@ -30,14 +31,17 @@ from hikepost.hosting.b2 import (
     load_credentials,
     save_credentials,
 )
+from hikepost.media.beats import SAMPLE_RATE, analyse_beats, cut_frame
+from hikepost.media.look import DEFAULT_LOOK_STRENGTH, MAX_LOOK_STRENGTH
 from hikepost.media.tiles import TileFetchError
-from hikepost.media.video import VideoError
+from hikepost.media.video import VideoError, read_audio
 from hikepost.pipeline.create import SourceFolderError, create_post
 from hikepost.pipeline.creative import apply_proposal, load_proposal, prepare_creative_brief
 from hikepost.pipeline.export import ExportError, export_tiktok
 from hikepost.pipeline.hikes import create_hike, list_hikes, write_notes
 from hikepost.pipeline.insights import fetch_insights, save_insights
 from hikepost.pipeline.publish import PublishError, publish_post, slide_files
+from hikepost.pipeline.reel import ReelMediaError, grade_reel_media
 from hikepost.pipeline.render import render_post
 from hikepost.platforms.instagram import (
     INSIGHTS_KEYCHAIN_ACCOUNT,
@@ -58,12 +62,14 @@ instagram_app = typer.Typer(
     no_args_is_help=True, help="Publish approved posts to Instagram and read insights."
 )
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
+reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels.")
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
 app.add_typer(auth_app, name="auth")
 app.add_typer(media_app, name="media")
 app.add_typer(instagram_app, name="instagram")
 app.add_typer(tiktok_app, name="tiktok")
+app.add_typer(reel_app, name="reel")
 
 HikeArgument = Annotated[str, typer.Argument(help="Hike title, e.g. 'Höllental'.")]
 JsonOption = Annotated[bool, typer.Option("--json")]
@@ -380,6 +386,64 @@ def tiktok_export(title: HikeArgument, json_output: JsonOption = False) -> None:
         "and add music and the location."
     )
     subprocess.run(["open", str(export.folder)], check=False)
+
+
+@reel_app.command("media")
+def reel_media(
+    title: HikeArgument,
+    files: Annotated[list[str], typer.Argument(help="File names in the hike's input folder.")],
+    look_strength: Annotated[
+        float, typer.Option("--look-strength", min=0, max=MAX_LOOK_STRENGTH)
+    ] = DEFAULT_LOOK_STRENGTH,
+    json_output: JsonOption = False,
+) -> None:
+    """Grade input photos and videos with the colour look into ~/Movies, where Edits reads them."""
+    paths = _hike(title, json_output)
+    try:
+        graded = grade_reel_media(
+            paths.input, files, look_strength, edits_media_directory(paths.name)
+        )
+    except (ReelMediaError, VideoError, OSError) as error:
+        _fail(str(error), json_output)
+    if json_output:
+        typer.echo(json.dumps({"files": [path.as_posix() for path in graded]}, ensure_ascii=False))
+        return
+    for path in graded:
+        typer.echo(path.as_posix())
+
+
+@reel_app.command("beats")
+def reel_beats(
+    media: Annotated[Path, typer.Argument(help="An export with the music alone, or a song.")],
+    fps: Annotated[int, typer.Option("--fps", min=1, help="Frame rate of the reel.")] = 30,
+    beats_per_bar: Annotated[int, typer.Option("--beats-per-bar", min=1)] = 4,
+    json_output: JsonOption = False,
+) -> None:
+    """Measure beats and bar starts, with the frame to cut on, where Edits' markers are wrong."""
+    try:
+        analysis = analyse_beats(read_audio(media, SAMPLE_RATE), beats_per_bar)
+    except (VideoError, ValueError) as error:
+        _fail(str(error), json_output)
+    rows = [
+        {
+            "seconds": beat.seconds,
+            "frame": cut_frame(beat.seconds, fps),
+            "cut_seconds": round(cut_frame(beat.seconds, fps) / fps, 4),
+            "bar_start": beat.bar_start,
+            "strength": beat.strength,
+        }
+        for beat in analysis.beats
+    ]
+    if json_output:
+        typer.echo(json.dumps({"bpm": analysis.bpm, "fps": fps, "beats": rows}))
+        return
+    typer.echo(f"{analysis.bpm} BPM; cut at 'cut', the last frame at or before the beat.")
+    for row in rows:
+        bar = "bar" if row["bar_start"] else ""
+        typer.echo(
+            f"{row['seconds']:8.3f} s  frame {row['frame']:5d}  cut {row['cut_seconds']:8.3f} s"
+            f"  {bar:3}  strength {row['strength']}"
+        )
 
 
 def _transition(title: str, target: PostState, json_output: bool) -> None:

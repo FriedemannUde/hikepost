@@ -56,5 +56,10 @@ def brand_profile_path(workspace: Path) -> Path:
     return workspace.resolve() / "config" / "brand-profile.md"
 
 
+def edits_media_directory(hike_name: str) -> Path:
+    # Edits runs sandboxed and reads files only below ~/Movies.
+    return Path.home() / "Movies" / "hikepost" / hike_name
+
+
 def tile_cache_directory() -> Path:
     return Path.home() / "Library" / "Caches" / "hikepost" / "tiles"

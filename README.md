@@ -45,10 +45,13 @@ uv run hikepost media test --confirm
 uv run hikepost instagram publish "Höllental" [--confirm]
 uv run hikepost instagram insights                  # all posts into artifacts/
 uv run hikepost tiktok export "Höllental"
+uv run hikepost reel media "Höllental" "3 IMG_1234.MOV"  # graded clips for Edits
+uv run hikepost reel beats ~/Movies/export.mp4         # frames to cut on
 ```
 
 In Claude Code, ask for a new post in plain language; it follows
-[the post workflow](docs/post-workflow.md).
+[the post workflow](docs/post-workflow.md); reels are cut in Edits along
+[the reel workflow](docs/reel-workflow.md).
 
 ## Data and license
 

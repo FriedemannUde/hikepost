@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import imageio_ffmpeg  # type: ignore[import-untyped]
+import numpy as np
 from PIL import Image
 
 # Instagram carousel videos: H.264/AAC in MP4, 3–60 s, 23–60 fps.
@@ -29,6 +30,21 @@ H264_OUTPUT = (
     "8M",
     "-bufsize",
     "16M",
+    "-map_metadata",
+    "-1",
+    "-movflags",
+    "+faststart",
+)
+# Source clips for a video editor: visually lossless, without the slide upload's bitrate cap.
+H264_MASTER = (
+    "-c:v",
+    "libx264",
+    "-profile:v",
+    "high",
+    "-preset",
+    "medium",
+    "-crf",
+    "16",
     "-map_metadata",
     "-1",
     "-movflags",
@@ -122,8 +138,10 @@ def normalize_video(source: Path, destination: Path, size: tuple[int, int], fit:
     return duration
 
 
-def grade_video(source: Path, destination: Path, cube: Path) -> None:
-    """Apply a .cube colour LUT to a normalized slide video; audio is copied."""
+def grade_video(
+    source: Path, destination: Path, cube: Path, encoding: tuple[str, ...] = H264_OUTPUT
+) -> None:
+    """Apply a .cube colour LUT to a video; audio is copied."""
     escaped = str(cube).replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
     destination.parent.mkdir(parents=True, exist_ok=True)
     _run(
@@ -132,7 +150,7 @@ def grade_video(source: Path, destination: Path, cube: Path) -> None:
             str(source),
             "-vf",
             f"lut3d=file='{escaped}',format=yuv420p",
-            *H264_OUTPUT,
+            *encoding,
             "-c:a",
             "copy",
             str(destination),
@@ -182,6 +200,24 @@ def write_video_preview(source: Path, destination: Path, duration: float, max_si
     destination.parent.mkdir(parents=True, exist_ok=True)
     strip.save(destination, format="JPEG", quality=85, optimize=True)
     destination.chmod(0o600)
+
+
+def read_audio(path: Path, sample_rate: int) -> np.ndarray:
+    """The audio of a video or audio file as mono float32 samples."""
+    command = [
+        imageio_ffmpeg.get_ffmpeg_exe(),
+        *("-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(path)),
+        *("-vn", "-ac", "1", "-ar", str(sample_rate), "-f", "f32le", "-"),
+    ]
+    try:
+        completed = subprocess.run(
+            command, capture_output=True, timeout=FFMPEG_TIMEOUT_SECONDS, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise VideoError("ffmpeg could not run") from error
+    if completed.returncode != 0 or not completed.stdout:
+        raise VideoError(f"No audio in {path.name}")
+    return np.frombuffer(completed.stdout, np.float32)
 
 
 def _content_end(source: Path, duration: float) -> float:
