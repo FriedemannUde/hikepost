@@ -42,7 +42,9 @@ integration system-user token, generated in the app's use case "Manage messaging
 account; its expiry follows the login configuration. `hikepost auth
 instagram-insights` prompts for the account ID and token, checks that one
 insight of the latest post can be read, and stores the token under its own
-Keychain entry. Meta keeps media insights for two years, delays data up to 48
+Keychain entry. `hikepost instagram insights` reads the lifetime metrics of every
+post into `artifacts/instagram-insights.json`; posts Meta keeps no insights for
+are listed without metrics. Meta keeps media insights for two years, delays data up to 48
 hours, and withholds some metrics from accounts under 100 followers. Sources:
 [media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/)
 and [Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login).

@@ -43,6 +43,7 @@ uv run hikepost auth instagram-insights             # once, in your own terminal
 uv run hikepost auth status
 uv run hikepost media test --confirm
 uv run hikepost instagram publish "Höllental" [--confirm]
+uv run hikepost instagram insights                  # all posts into artifacts/
 uv run hikepost tiktok export "Höllental"
 ```
 

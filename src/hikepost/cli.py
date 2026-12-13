@@ -36,6 +36,7 @@ from hikepost.pipeline.create import SourceFolderError, create_post
 from hikepost.pipeline.creative import apply_proposal, load_proposal, prepare_creative_brief
 from hikepost.pipeline.export import ExportError, export_tiktok
 from hikepost.pipeline.hikes import create_hike, list_hikes, write_notes
+from hikepost.pipeline.insights import fetch_insights, save_insights
 from hikepost.pipeline.publish import PublishError, publish_post, slide_files
 from hikepost.pipeline.render import render_post
 from hikepost.platforms.instagram import (
@@ -53,7 +54,9 @@ hike_app = typer.Typer(no_args_is_help=True, help="Create hikes and their notes.
 post_app = typer.Typer(no_args_is_help=True, help="Build, refine, and approve a hike's post.")
 auth_app = typer.Typer(no_args_is_help=True, help="Store and check credentials.")
 media_app = typer.Typer(no_args_is_help=True, help="Stage media on Backblaze B2.")
-instagram_app = typer.Typer(no_args_is_help=True, help="Publish approved posts to Instagram.")
+instagram_app = typer.Typer(
+    no_args_is_help=True, help="Publish approved posts to Instagram and read insights."
+)
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
@@ -294,6 +297,27 @@ def media_test(confirm: ConfirmOption = False, json_output: JsonOption = False) 
     _echo(
         {"b2": "ok"},
         "B2 OK: upload, anonymous fetch via expiring link, delete.",
+        json_output,
+    )
+
+
+@instagram_app.command("insights")
+def instagram_insights(json_output: JsonOption = False) -> None:
+    """Read lifetime insights of all posts into artifacts/instagram-insights.json."""
+    try:
+        credentials = load_instagram_credentials(INSIGHTS_KEYCHAIN_ACCOUNT)
+        if credentials is None:
+            _fail("No insights token; run `hikepost auth instagram-insights`", json_output)
+        with InstagramClient(credentials.access_token) as client:
+            snapshot = fetch_insights(client, credentials)
+    except (InstagramError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    path = save_insights(snapshot, Path.cwd())
+    missing = sum(1 for item in snapshot.media if item.metrics is None)
+    _echo(
+        {"path": _display_path(path), "posts": str(len(snapshot.media)), "without": str(missing)},
+        f"Read insights of {len(snapshot.media)} posts ({missing} without data) into "
+        f"{_display_path(path)}.",
         json_output,
     )
 

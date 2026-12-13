@@ -19,6 +19,33 @@ MAX_ERROR_MESSAGE_LENGTH = 200
 CONTAINER_POLL_SECONDS = 3.0
 CONTAINER_TIMEOUT_SECONDS = 300.0
 URL_PATTERN = re.compile(r"https?://\S+")
+MEDIA_FIELDS = "id,caption,media_type,media_product_type,timestamp,permalink"
+MEDIA_PAGE_SIZE = "50"
+# Meta reports media it keeps no insights for (some older posts) as an invalid parameter.
+NO_INSIGHTS_ERROR_CODE = 100
+FEED_INSIGHT_METRICS = (
+    "views",
+    "reach",
+    "likes",
+    "comments",
+    "shares",
+    "saved",
+    "total_interactions",
+    "follows",
+    "profile_visits",
+)
+REELS_INSIGHT_METRICS = (
+    "views",
+    "reach",
+    "likes",
+    "comments",
+    "shares",
+    "saved",
+    "total_interactions",
+    "ig_reels_avg_watch_time",
+    "ig_reels_video_view_total_time",
+    "reels_skip_rate",
+)
 
 
 class InstagramError(Exception):
@@ -75,6 +102,42 @@ class _Created(_Response):
 
 class _MediaList(_Response):
     data: list[_Created]
+
+
+class InstagramMedia(_Response):
+    id: str
+    media_type: str
+    media_product_type: str
+    timestamp: str
+    permalink: str | None = None
+    caption: str = ""
+
+
+class _Cursors(_Response):
+    after: str | None = None
+
+
+class _Paging(_Response):
+    cursors: _Cursors | None = None
+    next: str | None = None
+
+
+class _MediaPage(_Response):
+    data: list[InstagramMedia]
+    paging: _Paging | None = None
+
+
+class _InsightValue(_Response):
+    value: int | float
+
+
+class _Insight(_Response):
+    name: str
+    values: list[_InsightValue]
+
+
+class _Insights(_Response):
+    data: list[_Insight]
 
 
 class _ContainerStatus(_Response):
@@ -153,6 +216,37 @@ class InstagramClient:
         media_id = media.data[0].id
         _require_numeric_id(media_id)
         self._get(f"/{media_id}/insights", {"metric": "reach"}, _Response)
+
+    def media(self, user_id: str) -> list[InstagramMedia]:
+        """All posts of the account, newest first."""
+        _require_user_id(user_id)
+        params = {"fields": MEDIA_FIELDS, "limit": MEDIA_PAGE_SIZE}
+        items: list[InstagramMedia] = []
+        while True:
+            page = self._get(f"/{user_id}/media", params, _MediaPage)
+            items.extend(page.data)
+            paging = page.paging
+            after = paging.cursors.after if paging and paging.cursors else None
+            if not (paging and paging.next and after):
+                return items
+            params = {**params, "after": after}
+
+    def media_insights(self, media: InstagramMedia) -> dict[str, int | float] | None:
+        """Lifetime metrics of a post, or None when Meta keeps no insights for it."""
+        _require_numeric_id(media.id)
+        metrics = (
+            REELS_INSIGHT_METRICS if media.media_product_type == "REELS" else FEED_INSIGHT_METRICS
+        )
+        try:
+            response = self._http.get(f"/{media.id}/insights", params={"metric": ",".join(metrics)})
+        except httpx.HTTPError:
+            raise InstagramError("Instagram Graph API is unreachable") from None
+        if response.status_code == 400 and self._error_code(response) == NO_INSIGHTS_ERROR_CODE:
+            return None
+        insights = self._parse(response, _Insights)
+        return {
+            insight.name: insight.values[0].value for insight in insights.data if insight.values
+        }
 
     def publishing_quota(self, user_id: str) -> PublishingQuota:
         """Fails without the content-publish permission, so it doubles as a scope check."""
@@ -241,17 +335,26 @@ class InstagramClient:
                 f"Unexpected Instagram response for {model.__name__.lstrip('_')}"
             ) from None
 
+    def _error_code(self, response: httpx.Response) -> object:
+        error = _error_object(response)
+        return error.get("code") if error is not None else None
+
     def _error_detail(self, response: httpx.Response) -> str:
-        try:
-            error: Any = response.json().get("error", {})
-        except ValueError:
-            return "no details"
-        if not isinstance(error, dict):
+        error = _error_object(response)
+        if error is None:
             return "no details"
         code = error.get("code")
         message = str(error.get("message", "no details")).replace(self._token, "[token]")
         message = URL_PATTERN.sub("[url]", message)
         return f"code {code}, {message[:MAX_ERROR_MESSAGE_LENGTH]}"
+
+
+def _error_object(response: httpx.Response) -> dict[str, Any] | None:
+    try:
+        error: Any = response.json().get("error", {})
+    except (ValueError, AttributeError):
+        return None
+    return error if isinstance(error, dict) else None
 
 
 def _child_fields(item: CarouselItem) -> dict[str, str]:
