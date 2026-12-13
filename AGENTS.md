@@ -16,7 +16,8 @@ before changing this project.
 
 ## Product
 
-- Create and refine posts through [the post workflow](docs/post-workflow.md).
+- Create and refine posts through [the post workflow](docs/post-workflow.md), reels
+  through [the reel workflow](docs/reel-workflow.md).
 - Keep post versions immutable. Remote writes require an approved post and
   `--confirm`.
 - Never invent route, access, parking, safety, permit, or weather facts.

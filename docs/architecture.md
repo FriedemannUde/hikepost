@@ -18,8 +18,8 @@ src/hikepost/
   config.py     paths and shared constants
   domain/       post schema and state transitions
   ai/           schemas of the brief and the proposal
-  pipeline/     create, apply, render, publish, export
-  media/        images, video, colour look, route map
+  pipeline/     create, apply, render, publish, export, reel media
+  media/        images, video, colour look, beats, route map
   platforms/    Instagram client
   hosting/      Backblaze B2 staging
   auth/         Keychain access

@@ -1,0 +1,71 @@
+# Reel workflow
+
+How an agent builds a reel from a hike's media in Edits, Instagram's video editor for
+macOS. `hikepost` prepares the media; the agent drives Edits through the MCP server
+that Edits itself provides. `hikepost` has no Edits integration of its own.
+
+## 1. Grade the media
+
+```text
+hikepost reel media "<title>" "<file>" ["<file>" …] [--look-strength 1.0]
+```
+
+Files are named as in `artifacts/<title>/input/`. Each is written with the colour look
+of the carousel slides to `~/Movies/hikepost/<title>/<name>-look100.jpg` or `.mp4`
+(the number is the strength): upright, full resolution, without metadata. Videos are
+H.264 at a high quality and therefore large. A file that exists is reused.
+
+The folder lies outside the repository because Edits runs sandboxed and reads only
+below `~/Movies`. Use only these graded files in Edits and apply no further look,
+filter or LUT there: grading twice overdoes it, and photos and videos would no longer
+match the carousel.
+
+## 2. Build the reel in Edits
+
+Times are seconds on the timeline, positions normalized canvas coordinates
+(`getCapabilities` lists the conventions).
+
+| Step | Tools | Behaviour to know |
+|---|---|---|
+| Project | `newProject`, `setAspectRatio` `9:16`, `setTitle`, `setCanvas` | The 9:16 canvas is 1440×2560; the export sets the output resolution. A new project runs at 60 fps. Set 30 fps with `setCanvas` before the first cut: it is the source rate and the safe rate for Instagram, and a later change rounds every cut between two 30 fps frames up by half a frame. |
+| Clips | `addMedia` | Inserts at the cut nearest the playhead, not at the end. Before each append, `seek` past the end (it clamps). `reorderClip` fixes the order. |
+| Source range | `trim` (`left`, `right`), `slipClip` | `addMedia` adds the whole video and photos for 3 s; trim the left edge by the source in-point, the right edge to the length. |
+| Framing | `setTransform` `fitMode: fill` | Photos come in fitted with black bars; `fill` crops to the canvas. |
+| Pan a photo | `setTransformKeyframes`, `getTransformKeyframes` | Times are clip-relative and must lie strictly inside the clip; keyframes are linear. A photo filled into 9:16 at scale 1.33 leaves 0.17 of the canvas width on each side, so its centre `x` stays within 0.33–0.67. |
+| Text | `addText`, `setTextFont`, `setTextStyle`, `setTextPosition` | `setEmphasis` `backgroundPill` with a `color` gives the text box behind each line. |
+| Layers | `moveToLayer`, `tracks` | A higher track index draws on top. A moved element displaces overlapping ones to a new top track; empty tracks disappear, which shifts the indices. |
+| Audio | `setFade`, `applyEdits` `setVolume` | Video clips keep their own sound under the music; set their volume to 0 for music only. `setFade` sets omitted sides to 0. |
+| Swap media | `replaceElementMedia` | Keeps position and length but resets the source in-point to 0: `slipClip` it back. |
+| Music | `elements`, `addMusicTrack`, `searchMusic`, `getMusicTrackDetails` | Check `elements` for music first: the person often picks the song in the app. In a project with music, `addMusicTrack` adds at the playhead; a licensed song may come as a short window (`warning: duration`). |
+| Cut to the beat | `setBeatDensity`, `beatMarkers`, `applyEdits`, `elements` | Cut on the beats of [step 3](#3-find-the-beats), each on the last frame at or before the beat. Trims take relative deltas, so compute each from the boundary `elements` reports and check every boundary afterwards: shortening a main clip can shorten overlays above it and leave a photo's last keyframe past its end. `applyEdits` runs many trims as one undo step. |
+| Check | `frameSheet` with `times` | Renders the composition at the given times, text included. |
+| Save, export | `saveProject`, `setExportSettings`, `export`, `exportStatus` | The first `setExportSettings` call needs resolution, ratio, quality, dynamic range and frame rate together. Their `frameRate` sets only the bitrate. `export` writes HEVC, only to a new file below `~/Movies`. |
+
+Tools are loaded on demand; search the tool list by the behaviour you need (for
+example "emphasis" or "background"), not only by the visible result.
+
+## 3. Find the beats
+
+A cut sits on the last frame that starts at or before its beat, `floor(t × fps) / fps`.
+A picture that changes after the sound is noticed sooner than one that changes before
+it (ITU-R BT.1359: about 45 ms against 125 ms), so rounding to the nearest frame can
+already be heard.
+
+Edits' `beatMarkers` gives beats and downbeats in timeline seconds. They are often
+wrong, so ask the person whether they sit on the music; hand-placed markers
+(`addBeatMarker`) take precedence. Edits cannot analyse licensed music itself
+(`audioOnsets`, `audioLevels` fail), so where its markers are wrong, measure the
+music from an export:
+
+1. Mute the video clips, export at 720p and 30 fps to a new file below `~/Movies`.
+2. Run:
+
+   ```text
+   hikepost reel beats "<export.mp4>" [--fps 30] [--beats-per-bar 4] [--json]
+   ```
+
+   It lists each beat's time, whether a bar starts there, and the frame to cut on.
+   Times are timeline seconds, since the export starts at the timeline's start. Bar
+   starts are where the harmony changes most often, which a pickup in the melody does
+   not move.
+3. Cut on the listed frames.
