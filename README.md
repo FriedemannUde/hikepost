@@ -39,9 +39,11 @@ uv run hikepost post review "Höllental"
 uv run hikepost post approve "Höllental"
 uv run hikepost auth b2                             # once, in your own terminal
 uv run hikepost auth instagram                      # once, in your own terminal
+uv run hikepost auth instagram-insights             # once, in your own terminal
 uv run hikepost auth status
 uv run hikepost media test --confirm
 uv run hikepost instagram publish "Höllental" [--confirm]
+uv run hikepost instagram insights                  # all posts into artifacts/
 uv run hikepost tiktok export "Höllental"
 uv run hikepost reel media "Höllental" "3 IMG_1234.MOV"  # graded clips for Edits
 uv run hikepost reel beats ~/Movies/export.mp4         # frames to cut on
