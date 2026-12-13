@@ -13,6 +13,8 @@ from hikepost.auth.keychain import load_secret, store_secret
 # Unversioned calls use the app's default Graph API version (App settings > Advanced).
 GRAPH_URL = "https://graph.facebook.com"
 KEYCHAIN_ACCOUNT = "instagram"
+# Insights use a separate read-only token, so a leaked one cannot publish.
+INSIGHTS_KEYCHAIN_ACCOUNT = "instagram-insights"
 MAX_ERROR_MESSAGE_LENGTH = 200
 CONTAINER_POLL_SECONDS = 3.0
 CONTAINER_TIMEOUT_SECONDS = 300.0
@@ -25,7 +27,7 @@ class InstagramError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class InstagramCredentials:
-    """A system-user token of the business portfolio and the Instagram account it publishes to."""
+    """An access token and the Instagram account it acts for."""
 
     access_token: str
     user_id: str
@@ -71,6 +73,10 @@ class _Created(_Response):
     id: str
 
 
+class _MediaList(_Response):
+    data: list[_Created]
+
+
 class _ContainerStatus(_Response):
     status_code: str
 
@@ -79,9 +85,11 @@ class _Permalink(_Response):
     permalink: str | None = None
 
 
-def save_credentials(credentials: InstagramCredentials) -> None:
+def save_credentials(
+    credentials: InstagramCredentials, keychain_account: str = KEYCHAIN_ACCOUNT
+) -> None:
     store_secret(
-        KEYCHAIN_ACCOUNT,
+        keychain_account,
         {
             "access_token": credentials.access_token,
             "user_id": credentials.user_id,
@@ -90,8 +98,8 @@ def save_credentials(credentials: InstagramCredentials) -> None:
     )
 
 
-def load_credentials() -> InstagramCredentials | None:
-    stored = load_secret(KEYCHAIN_ACCOUNT)
+def load_credentials(keychain_account: str = KEYCHAIN_ACCOUNT) -> InstagramCredentials | None:
+    stored = load_secret(keychain_account)
     if stored is None:
         return None
     try:
@@ -135,6 +143,16 @@ class InstagramClient:
         if account.id != user_id:
             raise InstagramError("Instagram returned a different account")
         return account.username
+
+    def check_insights(self, user_id: str) -> None:
+        """Read one metric of the latest post; fails without the insights permission."""
+        _require_user_id(user_id)
+        media = self._get(f"/{user_id}/media", {"fields": "id", "limit": "1"}, _MediaList)
+        if not media.data:
+            raise InstagramError("The account has no posts to check insights access with")
+        media_id = media.data[0].id
+        _require_numeric_id(media_id)
+        self._get(f"/{media_id}/insights", {"metric": "reach"}, _Response)
 
     def publishing_quota(self, user_id: str) -> PublishingQuota:
         """Fails without the content-publish permission, so it doubles as a scope check."""

@@ -31,6 +31,22 @@ prompts for the account ID and token, verifies them against `graph.facebook.com`
 (account lookup and `content_publishing_limit`, which needs the publish permission),
 and stores them in the Keychain. Revoke the token at the system user to cut access.
 
+Insights need a second, read-only token. A system-user token from Business
+Settings goes through Facebook Login, where media insights also require
+`pages_read_engagement` and a Facebook Page linked to the account. Instagram API
+with Unified Login serves media insights (views, reach, average watch time, skip
+rate, shares, saves) without a Page, from the same host and with only
+`instagram_basic` and `instagram_manage_insights`. Its token is a business
+integration system-user token, generated in the app's use case "Manage messaging
+& content on Instagram" under "API setup with Unified login" for the added
+account; its expiry follows the login configuration. `hikepost auth
+instagram-insights` prompts for the account ID and token, checks that one
+insight of the latest post can be read, and stores the token under its own
+Keychain entry. Meta keeps media insights for two years, delays data up to 48
+hours, and withholds some metrics from accounts under 100 followers. Sources:
+[media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/)
+and [Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login).
+
 Sources: [Meta Instagram content-publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [Meta Instagram API documentation](https://developers.facebook.com/docs/instagram-api/), and [Instagram API Postman collection](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api).
 
 ## TikTok

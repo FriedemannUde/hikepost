@@ -39,6 +39,7 @@ from hikepost.pipeline.hikes import create_hike, list_hikes, write_notes
 from hikepost.pipeline.publish import PublishError, publish_post, slide_files
 from hikepost.pipeline.render import render_post
 from hikepost.platforms.instagram import (
+    INSIGHTS_KEYCHAIN_ACCOUNT,
     InstagramClient,
     InstagramCredentials,
     InstagramError,
@@ -232,24 +233,47 @@ def auth_instagram() -> None:
     )
 
 
+@auth_app.command("instagram-insights")
+def auth_instagram_insights() -> None:
+    """Prompt for a read-only Unified Login token, verify insights access, and store it."""
+    user_id = typer.prompt("Instagram account ID (Business settings > Instagram accounts)")
+    token = typer.prompt("Instagram insights access token", hide_input=True).strip()
+    try:
+        with InstagramClient(token) as client:
+            username = client.username(user_id.strip())
+            client.check_insights(user_id.strip())
+        save_instagram_credentials(
+            InstagramCredentials(access_token=token, user_id=user_id.strip(), username=username),
+            INSIGHTS_KEYCHAIN_ACCOUNT,
+        )
+    except (InstagramError, SecretStoreError) as error:
+        _fail(str(error), json_output=False)
+    typer.echo(f"Stored Instagram insights token for @{username} in the macOS Keychain.")
+
+
 @auth_app.command("status")
 def auth_status(json_output: JsonOption = False) -> None:
     """Show which credentials are stored, without contacting any service."""
     try:
         b2_configured = load_credentials() is not None
         instagram = load_instagram_credentials()
+        insights = load_instagram_credentials(INSIGHTS_KEYCHAIN_ACCOUNT)
     except (MediaHostError, InstagramError, SecretStoreError) as error:
         _fail(str(error), json_output)
     b2_text = "configured" if b2_configured else "missing (run `hikepost auth b2`)"
     instagram_text = (
         f"@{instagram.username}" if instagram else "missing (run `hikepost auth instagram`)"
     )
+    insights_text = (
+        f"@{insights.username}" if insights else "missing (run `hikepost auth instagram-insights`)"
+    )
     _echo(
         {
             "b2": "configured" if b2_configured else "missing",
             "instagram": instagram.username if instagram else "missing",
+            "instagram_insights": insights.username if insights else "missing",
         },
-        f"B2: {b2_text}\nInstagram: {instagram_text}",
+        f"B2: {b2_text}\nInstagram: {instagram_text}\nInstagram insights: {insights_text}",
         json_output,
     )
 
