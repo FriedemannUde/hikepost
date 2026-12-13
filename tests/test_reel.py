@@ -27,8 +27,10 @@ def test_rejects_files_outside_the_input_folder(input_directory: Path, name: str
 
 def test_grades_a_photo_once(input_directory: Path) -> None:
     destination = input_directory.parent / "graded"
-    [graded] = grade_reel_media(input_directory, ["lake.jpg"], 1.0, destination)
+    [media] = grade_reel_media(input_directory, ["lake.jpg"], 1.0, destination)
+    graded = media.path
     assert graded == destination / "lake-look100.jpg"
+    assert not media.hdr_source
     with Image.open(graded) as image:
         assert image.size == (40, 30)
         assert image.getpixel((0, 0)) != (60, 170, 190)

@@ -41,6 +41,7 @@ class SourceAsset(StrictModel):
     is_route_screenshot: bool = False
     duration_seconds: float | None = Field(default=None, gt=0)
     poster_path: str | None = None
+    is_hdr: bool = False
 
     @property
     def is_video(self) -> bool:

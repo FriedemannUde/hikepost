@@ -50,6 +50,9 @@ H264_MASTER = (
     "-movflags",
     "+faststart",
 )
+# Transfer curves of HDR video: HLG (iPhone HDR, Dolby Vision 8.4) and PQ (HDR10).
+HDR_TRANSFERS = ("arib-std-b67", "smpte2084")
+VIDEO_STREAM_PATTERN = re.compile(r"Stream #\S+.*?: Video: (.*)")
 BLACK_PATTERN = re.compile(r"black_start:(\d+(?:\.\d+)?) black_end:(\d+(?:\.\d+)?)")
 
 
@@ -63,6 +66,8 @@ class VideoDetails:
     height: int
     duration_seconds: float
     has_audio: bool
+    # The colour look is an SDR LUT; graded HDR footage comes out with wrong colours.
+    hdr: bool
 
 
 def inspect_video(path: Path) -> VideoDetails:
@@ -82,6 +87,7 @@ def inspect_video(path: Path) -> VideoDetails:
         height=int(height),
         duration_seconds=duration,
         has_audio=bool(meta.get("audio_codec")),
+        hdr=_is_hdr(path),
     )
 
 
@@ -218,6 +224,12 @@ def read_audio(path: Path, sample_rate: int) -> np.ndarray:
     if completed.returncode != 0 or not completed.stdout:
         raise VideoError(f"No audio in {path.name}")
     return np.frombuffer(completed.stdout, np.float32)
+
+
+def _is_hdr(path: Path) -> bool:
+    log = _run(["-i", str(path), "-map", "0:v:0", "-frames:v", "0", "-f", "null", "-"])
+    stream = VIDEO_STREAM_PATTERN.search(log)
+    return stream is not None and any(transfer in stream.group(1) for transfer in HDR_TRANSFERS)
 
 
 def _content_end(source: Path, duration: float) -> float:

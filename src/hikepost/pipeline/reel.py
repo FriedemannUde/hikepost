@@ -6,12 +6,13 @@ slides. Files are full resolution, upright, and carry no metadata such as GPS.
 
 import tempfile
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
 from hikepost.media.look import apply_look, look_key, write_cube
-from hikepost.media.video import H264_MASTER, grade_video
+from hikepost.media.video import H264_MASTER, grade_video, inspect_video
 from hikepost.pipeline.create import SOURCE_IMAGE_TYPES, SOURCE_VIDEO_TYPES
 
 
@@ -19,13 +20,20 @@ class ReelMediaError(Exception):
     pass
 
 
+@dataclass(frozen=True, slots=True)
+class GradedMedia:
+    path: Path
+    # An HDR source gets an SDR look and comes out with wrong colours.
+    hdr_source: bool
+
+
 def grade_reel_media(
     input_directory: Path, names: Sequence[str], strength: float, destination: Path
-) -> list[Path]:
+) -> list[GradedMedia]:
     """Grade the named input files into `destination`; a file graded before is kept."""
     sources = [_source(input_directory, name) for name in names]
     destination.mkdir(parents=True, exist_ok=True)
-    graded: list[Path] = []
+    graded: list[GradedMedia] = []
     for source in sources:
         is_video = source.suffix.lower() in SOURCE_VIDEO_TYPES
         target = destination / f"{source.stem}-{look_key(strength)}{'.mp4' if is_video else '.jpg'}"
@@ -37,7 +45,7 @@ def grade_reel_media(
             else:
                 _grade_photo(source, partial, strength)
             partial.replace(target)
-        graded.append(target)
+        graded.append(GradedMedia(target, is_video and inspect_video(source).hdr))
     return graded
 
 
