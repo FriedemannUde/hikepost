@@ -105,6 +105,12 @@ def review_questions(assets: list[SourceAsset], route: RouteSource | None) -> li
     questions = ["Distanz, Höhenmeter und Wegbeschreibung vor dem Veröffentlichen prüfen."]
     if route is None and not any(asset.is_route_screenshot for asset in assets):
         questions.append("Komoot-GPX-Export ergänzen, wenn Routendaten im Post erscheinen sollen.")
+    for asset in assets:
+        if asset.is_hdr:
+            questions.append(
+                f"{asset.original_name} ist ein HDR-Video; der Farblook ist für SDR gemacht. "
+                "Farben prüfen oder das Video in SDR aufnehmen."
+            )
     return questions
 
 
@@ -209,6 +215,7 @@ def _snapshot_video(post_directory: Path, snapshot: Path, common: dict[str, Any]
         width=details.width,
         height=details.height,
         duration_seconds=round(duration, 2),
+        is_hdr=details.hdr,
     )
 
 

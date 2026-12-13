@@ -13,7 +13,9 @@ hikepost reel media "<title>" "<file>" ["<file>" …] [--look-strength 1.0]
 Files are named as in `artifacts/<title>/input/`. Each is written with the colour look
 of the carousel slides to `~/Movies/hikepost/<title>/<name>-look100.jpg` or `.mp4`
 (the number is the strength): upright, full resolution, without metadata. Videos are
-H.264 at a high quality and therefore large. A file that exists is reused.
+H.264 at a high quality and therefore large. A file that exists is reused. The look is
+an SDR LUT: for an HDR video (HLG or PQ) the command warns, and `post create` adds a
+review question, because its colours come out wrong.
 
 The folder lies outside the repository because Edits runs sandboxed and reads only
 below `~/Movies`. Use only these graded files in Edits and apply no further look,

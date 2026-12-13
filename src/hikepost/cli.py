@@ -406,10 +406,19 @@ def reel_media(
     except (ReelMediaError, VideoError, OSError) as error:
         _fail(str(error), json_output)
     if json_output:
-        typer.echo(json.dumps({"files": [path.as_posix() for path in graded]}, ensure_ascii=False))
+        listed = [
+            {"path": media.path.as_posix(), "hdr_source": media.hdr_source} for media in graded
+        ]
+        typer.echo(json.dumps({"files": listed}, ensure_ascii=False))
         return
-    for path in graded:
-        typer.echo(path.as_posix())
+    for media in graded:
+        typer.echo(media.path.as_posix())
+        if media.hdr_source:
+            typer.echo(
+                f"Warning: {media.path.name} comes from an HDR video; the look is made for SDR, "
+                "so check its colours.",
+                err=True,
+            )
 
 
 @reel_app.command("beats")
