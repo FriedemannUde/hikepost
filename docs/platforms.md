@@ -42,8 +42,9 @@ account; its expiry follows the login configuration. The configuration selects
 `instagram_basic`, `instagram_manage_insights` and, to read comments,
 `instagram_manage_comments`, which also allows replying, hiding and deleting
 them; Unified Login always adds `instagram_manage_messages`, and generating
-the token requires "Allow access to messages" in the account's connected-tools
-settings, which can be switched off again afterwards. `hikepost auth
+a token switches on "Allow access to messages" in the account's connected-tools
+settings; switch it off in the Instagram app after each token, insights and
+comments still work. `hikepost auth
 instagram-insights` prompts for the account ID and token, checks that one
 insight of the latest post can be read, and stores the token under its own
 Keychain entry. `hikepost instagram insights` reads the lifetime metrics of every
