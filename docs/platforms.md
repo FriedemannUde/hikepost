@@ -39,8 +39,9 @@ rate, shares, saves) without a Page, from the same host. Its token is a business
 integration system-user token, generated in the app's use case "Manage messaging
 & content on Instagram" under "API setup with Unified login" for the added
 account; its expiry follows the login configuration. The configuration selects
-`instagram_basic` and `instagram_manage_insights` and nothing else that is
-optional; Unified Login always adds `instagram_manage_messages`, and generating
+`instagram_basic`, `instagram_manage_insights` and, to read comments,
+`instagram_manage_comments`, which also allows replying, hiding and deleting
+them; Unified Login always adds `instagram_manage_messages`, and generating
 the token requires "Allow access to messages" in the account's connected-tools
 settings, which can be switched off again afterwards. `hikepost auth
 instagram-insights` prompts for the account ID and token, checks that one
