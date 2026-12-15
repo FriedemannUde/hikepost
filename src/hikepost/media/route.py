@@ -1,6 +1,6 @@
 import math
 import xml.etree.ElementTree as ElementTree
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 
@@ -24,12 +24,24 @@ class TrackPoint:
 class RouteTrack:
     points: tuple[TrackPoint, ...]
     cumulative_distances_m: tuple[float, ...]
+    # Totals shown on the slide and in the facts: computed from the points unless the
+    # author sets them (with_totals).
+    distance_m: float
     ascent_m: float | None
     descent_m: float | None
 
-    @property
-    def distance_m(self) -> float:
-        return self.cumulative_distances_m[-1]
+    def with_totals(
+        self,
+        distance_m: float | None = None,
+        ascent_m: float | None = None,
+        descent_m: float | None = None,
+    ) -> "RouteTrack":
+        return replace(
+            self,
+            distance_m=self.distance_m if distance_m is None else distance_m,
+            ascent_m=self.ascent_m if ascent_m is None else ascent_m,
+            descent_m=self.descent_m if descent_m is None else descent_m,
+        )
 
     @property
     def elevation_profile(self) -> list[tuple[float, float]]:
@@ -123,6 +135,7 @@ def _track(points: tuple[TrackPoint, ...]) -> RouteTrack:
     return RouteTrack(
         points=points,
         cumulative_distances_m=tuple(distances),
+        distance_m=distances[-1],
         ascent_m=ascent,
         descent_m=descent,
     )

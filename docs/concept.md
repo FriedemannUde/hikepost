@@ -10,10 +10,11 @@ decisions to the author.
 
 - **Nothing goes online by itself.** Publishing needs an approved post and an
   explicit confirmation, and is never a side effect of another command.
-- **The author checks the facts.** Distance and elevation come from the GPX track, and
-  the model is instructed to take everything else from the notes or EXIF data. It lists
-  what it is unsure about, and code flags figures without evidence. These hints support
-  the review; they cannot catch every invented statement.
+- **The author checks the facts.** Distance and elevation come from the GPX track or,
+  where the author sets them, from `input/route.json`; the model is instructed to take
+  everything else from the notes or EXIF data. It lists what it is unsure about, and
+  code flags figures without evidence. These hints support the review; they cannot
+  catch every invented statement.
 - **Walking time is never stated.** It depends too much on the walker.
 - **AI interprets, code decides.** A model proposes caption, slide order and crops as
   structured data; validation and rendering are deterministic.

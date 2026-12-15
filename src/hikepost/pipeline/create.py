@@ -5,11 +5,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hikepost.config import ELEVATION_LOOP_TOLERANCE_M, NOTES_FILE
+from hikepost.config import ELEVATION_LOOP_TOLERANCE_M, NOTES_FILE, ROUTE_FIGURES_FILE
 from hikepost.domain.models import (
     Evidence,
     PostPackage,
     PostState,
+    RouteFigures,
     RouteSource,
     Slide,
     SourceAsset,
@@ -21,10 +22,9 @@ from hikepost.media.route import (
     RouteTrack,
     elevation_facts,
     format_distance,
-    read_route,
 )
 from hikepost.media.video import VideoError, inspect_video, normalize_video, write_poster
-from hikepost.pipeline.render import CANVAS_SIZE, render_post
+from hikepost.pipeline.render import CANVAS_SIZE, render_post, route_track
 from hikepost.pipeline.text import clean_notes, display_title
 from hikepost.storage.posts import PostRepository
 
@@ -56,19 +56,25 @@ def create_post(source: Path, hike_name: str, repository: PostRepository) -> Pos
     source_root = source.resolve()
     source_files, route_file = _source_files(source_root)
     notes_file = source_root / NOTES_FILE
+    figures_file = source_root / ROUTE_FIGURES_FILE
     fingerprint = _source_fingerprint(
         source_root,
         [
             *source_files,
             *([route_file] if route_file else []),
             *([notes_file] if notes_file.is_file() else []),
+            *([figures_file] if figures_file.is_file() else []),
         ],
     )
     post_id = f"hike-{fingerprint[:16]}"
     post_directory = repository.create_directory()
     try:
         assets = _snapshot_assets(source_root, source_files, post_directory)
-        route = _snapshot_route(source_root, route_file, post_directory) if route_file else None
+        route = (
+            _snapshot_route(source_root, route_file, _route_figures(figures_file), post_directory)
+            if route_file
+            else None
+        )
         notes = _snapshot_notes(notes_file, post_directory) if notes_file.is_file() else None
         title = display_title(hike_name)
         evidence = [
@@ -219,7 +225,18 @@ def _snapshot_video(post_directory: Path, snapshot: Path, common: dict[str, Any]
     )
 
 
-def _snapshot_route(source_root: Path, source: Path, post_directory: Path) -> RouteInput:
+def _route_figures(path: Path) -> RouteFigures:
+    if not path.is_file():
+        return RouteFigures()
+    try:
+        return RouteFigures.model_validate_json(path.read_bytes())
+    except (OSError, ValueError) as error:
+        raise SourceFolderError(f"Cannot read route figures: {path.name}: {error}") from error
+
+
+def _snapshot_route(
+    source_root: Path, source: Path, figures: RouteFigures, post_directory: Path
+) -> RouteInput:
     digest = _file_sha256(source)
     route_id = f"route-{digest[:12]}"
     snapshot_relative = Path("assets/source") / f"{route_id}{ROUTE_SUFFIX}"
@@ -227,17 +244,18 @@ def _snapshot_route(source_root: Path, source: Path, post_directory: Path) -> Ro
     snapshot.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, snapshot)
     snapshot.chmod(0o600)
-    try:
-        track = read_route(snapshot)
-    except (OSError, RouteFileError) as error:
-        raise SourceFolderError(f"Cannot read route: {source.name}: {error}") from error
     route = RouteSource(
         route_id=route_id,
         original_name=source.name,
         relative_path=source.relative_to(source_root).as_posix(),
         snapshot_path=snapshot_relative.as_posix(),
         sha256=digest,
+        figures=figures,
     )
+    try:
+        track = route_track(route, post_directory)
+    except (OSError, RouteFileError) as error:
+        raise SourceFolderError(f"Cannot read route: {source.name}: {error}") from error
     return route, track
 
 
@@ -309,12 +327,19 @@ def _evidence_from_route(route: RouteSource, track: RouteTrack) -> list[Evidence
         "distance": format_distance(track.distance_m),
         **dict(elevation_facts(track, ELEVATION_LOOP_TOLERANCE_M)),
     }
+    figures = route.figures
+    set_by_author = {
+        "distance": figures.distance_km,
+        "elevation": figures.ascent_m,
+        "ascent": figures.ascent_m,
+        "descent": figures.descent_m,
+    }
     evidence = [
         Evidence(
             evidence_id=f"evidence-{route.route_id}-{name}",
             value=value,
             source_asset_id=route.route_id,
-            source_kind="gpx",
+            source_kind="gpx" if set_by_author[name] is None else "author",
             confidence="high",
         )
         for name, value in values.items()

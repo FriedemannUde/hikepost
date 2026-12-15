@@ -174,7 +174,8 @@ def _draw_profile(
     box: tuple[int, int, int, int],
 ) -> None:
     profile = track.elevation_profile
-    if len(profile) < 2 or track.distance_m <= 0:
+    length = track.cumulative_distances_m[-1]
+    if len(profile) < 2 or length <= 0:
         return
     left, top, right, bottom = box
     lowest = min(elevation for _, elevation in profile)
@@ -184,7 +185,7 @@ def _draw_profile(
     headroom = 0.08
     points = [
         (
-            distance / track.distance_m * chart_width * SUPERSAMPLE,
+            distance / length * chart_width * SUPERSAMPLE,
             (headroom + (1 - headroom) * (1 - (elevation - lowest) / span))
             * chart_height
             * SUPERSAMPLE,

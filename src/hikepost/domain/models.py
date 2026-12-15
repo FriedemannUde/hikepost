@@ -53,12 +53,22 @@ class SourceAsset(StrictModel):
         return self.poster_path or self.normalized_path
 
 
+class RouteFigures(StrictModel):
+    """Totals the author sets in the hike's route.json, e.g. Komoot's, in place of those
+    computed from the GPX track, whose elevation data can differ by a few metres."""
+
+    distance_km: float | None = Field(default=None, gt=0, le=1000)
+    ascent_m: float | None = Field(default=None, ge=0, le=20000)
+    descent_m: float | None = Field(default=None, ge=0, le=20000)
+
+
 class RouteSource(StrictModel):
     route_id: str
     original_name: str
     relative_path: str
     snapshot_path: str
     sha256: str
+    figures: RouteFigures = Field(default_factory=RouteFigures)
 
 
 class Evidence(StrictModel):
