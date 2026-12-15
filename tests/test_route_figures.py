@@ -28,12 +28,13 @@ def _route(tmp_path: Path, figures: RouteFigures) -> RouteSource:
 
 
 def test_author_figures_replace_computed_totals(tmp_path: Path) -> None:
+    computed = route_track(_route(tmp_path, RouteFigures()), tmp_path)
     track = route_track(_route(tmp_path, RouteFigures(distance_km=2.5, ascent_m=305)), tmp_path)
     assert track.distance_m == 2500
     assert track.ascent_m == 305
     assert track.descent_m == 300  # not set, so computed from the track
     # The profile still spans the track's own length.
-    assert track.cumulative_distances_m[-1] == pytest.approx(2224, abs=2)
+    assert track.cumulative_distances_m == computed.cumulative_distances_m
 
 
 def test_without_figures_totals_come_from_the_track(tmp_path: Path) -> None:
