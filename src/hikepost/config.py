@@ -4,6 +4,8 @@ from pathlib import Path
 
 LANGUAGE = "de-DE"
 NOTES_FILE = "notes.md"
+# Optional author-set route totals; see RouteFigures.
+ROUTE_FIGURES_FILE = "route.json"
 # At the output root: Safari lets a local page load files only from its folder and below.
 REVIEW_PAGE_FILE = "review.html"
 MAX_HIKE_NAME_LENGTH = 80

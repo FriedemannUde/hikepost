@@ -29,6 +29,12 @@ is applied at render time, and grading an edited image twice overdoes it.
 `hike notes` replaces `input/notes.md`; to add facts later, rerun it with the full
 text.
 
+Distance and elevation are computed from the GPX track and can differ slightly from
+what Komoot shows. When the author gives other totals, write only those to
+`input/route.json`, e.g. `{"distance_km": 15.1, "ascent_m": 1445}` (keys:
+`distance_km`, `ascent_m`, `descent_m`); they replace the computed figures on the
+route slide and in the evidence. Run `post create --reset-output` afterwards.
+
 ## 2. Build the draft
 
 ```text

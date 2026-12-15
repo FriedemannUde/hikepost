@@ -7,10 +7,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 from hikepost.config import REVIEW_PAGE_FILE, tile_cache_directory
-from hikepost.domain.models import PostPackage, Slide, SourceAsset
+from hikepost.domain.models import PostPackage, RouteSource, Slide, SourceAsset
 from hikepost.media.fonts import font
 from hikepost.media.look import apply_look, look_key, write_cube
-from hikepost.media.route import read_route
+from hikepost.media.route import RouteTrack, read_route
 from hikepost.media.route_slide import render_route_slide
 from hikepost.media.video import grade_video, write_poster
 
@@ -81,6 +81,16 @@ def _graded_path(asset: SourceAsset, slide: Slide, suffix: str) -> Path:
     return GRADED_DIRECTORY / f"{asset.asset_id}-{look_key(slide.look_strength)}{suffix}"
 
 
+def route_track(route: RouteSource, post_directory: Path) -> RouteTrack:
+    """The post's GPX track with the author's totals, if any, in place of computed ones."""
+    figures = route.figures
+    return read_route(post_directory / route.snapshot_path).with_totals(
+        distance_m=None if figures.distance_km is None else figures.distance_km * 1000,
+        ascent_m=figures.ascent_m,
+        descent_m=figures.descent_m,
+    )
+
+
 def save_slide(canvas: Image.Image, path: Path) -> None:
     canvas.save(path, format="JPEG", quality=92, optimize=True)
     path.chmod(0o600)
@@ -90,7 +100,7 @@ def slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Image
     """The slide as a picture; a video becomes a still."""
     if post.route is not None and slide.asset_id == post.route.route_id:
         return render_route_slide(
-            read_route(post_directory / post.route.snapshot_path),
+            route_track(post.route, post_directory),
             slide.overlay_text or post.title,
             CANVAS_SIZE,
             tile_cache_directory(),
