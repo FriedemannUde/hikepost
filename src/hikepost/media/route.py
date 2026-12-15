@@ -130,7 +130,7 @@ def _point(element: ElementTree.Element) -> TrackPoint:
 def _track(points: tuple[TrackPoint, ...]) -> RouteTrack:
     distances = [0.0]
     for previous, current in pairwise(points):
-        distances.append(distances[-1] + haversine_m(previous, current))
+        distances.append(distances[-1] + _terrain_distance_m(previous, current))
     ascent, descent = _elevation_change(points)
     return RouteTrack(
         points=points,
@@ -139,6 +139,15 @@ def _track(points: tuple[TrackPoint, ...]) -> RouteTrack:
         ascent_m=ascent,
         descent_m=descent,
     )
+
+
+def _terrain_distance_m(previous: TrackPoint, current: TrackPoint) -> float:
+    # Distance along the slope, as Komoot counts it; on steep tours it is a few percent
+    # longer than the distance on the map.
+    flat = haversine_m(previous, current)
+    if previous.elevation is None or current.elevation is None:
+        return flat
+    return math.hypot(flat, current.elevation - previous.elevation)
 
 
 def _elevation_change(points: tuple[TrackPoint, ...]) -> tuple[float | None, float | None]:
