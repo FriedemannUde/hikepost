@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import Field, field_validator
 
+from hikepost.config import MAX_CAROUSEL_SLIDES, MIN_CAROUSEL_SLIDES
 from hikepost.domain.models import PostPackage, SourceAsset, StrictModel
 from hikepost.media.look import MAX_LOOK_STRENGTH
 
@@ -78,7 +79,9 @@ class CreativeProposal(StrictModel):
     caption: str = Field(min_length=1, max_length=MAX_CAPTION_LENGTH)
     hashtags: list[str] = Field(default_factory=list, max_length=MAX_HASHTAGS)
     claims: list[CreativeClaim] = Field(default_factory=list)
-    slides: list[CreativeSlide] = Field(min_length=2, max_length=10)
+    slides: list[CreativeSlide] = Field(
+        min_length=MIN_CAROUSEL_SLIDES, max_length=MAX_CAROUSEL_SLIDES
+    )
     questions: list[str] = Field(default_factory=list)
 
     @field_validator("caption")

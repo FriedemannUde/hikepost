@@ -9,6 +9,9 @@ ROUTE_FIGURES_FILE = "route.json"
 # At the output root: Safari lets a local page load files only from its folder and below.
 REVIEW_PAGE_FILE = "review.html"
 MAX_HIKE_NAME_LENGTH = 80
+# Instagram's carousel limits, for the Graph API as for the app.
+MIN_CAROUSEL_SLIDES = 2
+MAX_CAROUSEL_SLIDES = 20
 # Ascent and descent closer than this mean the route ends near its start height (a loop or
 # out-and-back); slide and facts then show one "Höhenmeter" figure instead of both.
 ELEVATION_LOOP_TOLERANCE_M = 100

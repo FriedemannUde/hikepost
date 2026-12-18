@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pydantic import Field, ValidationError
 
+from hikepost.config import MAX_CAROUSEL_SLIDES
 from hikepost.domain.models import PostPackage, PostState, Slide, SourceAsset, StrictModel
 from hikepost.media.look import DEFAULT_LOOK_STRENGTH, MAX_LOOK_STRENGTH
 from hikepost.pipeline.create import slide_role
@@ -33,7 +34,7 @@ class TikTokSlide(StrictModel):
 class TikTokPlan(StrictModel):
     """Optional TikTok selection, replacing the post's slides in the export."""
 
-    slides: list[TikTokSlide] = Field(min_length=1, max_length=10)
+    slides: list[TikTokSlide] = Field(min_length=1, max_length=MAX_CAROUSEL_SLIDES)
 
 
 @dataclass(frozen=True, slots=True)

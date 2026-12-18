@@ -8,7 +8,7 @@ never through a scripted browser, session cookies or scraped pages.
 Posts go through Meta's Instagram Graph API to a professional Instagram account
 (Business or Creator); personal accounts cannot publish. A carousel takes these
 steps: host JPEGs at reachable HTTPS URLs; create a media container per child;
-create a `CAROUSEL` parent (2–10 children); wait for readiness; then call the
+create a `CAROUSEL` parent (2–20 children); wait for readiness; then call the
 publish endpoint. The API's two-step container model is not an Instagram app draft
 mechanism: calling publish makes the post live and an un-published container
 expires. Review therefore happens locally, before publishing.

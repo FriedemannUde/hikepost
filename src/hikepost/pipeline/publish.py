@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+from hikepost.config import MAX_CAROUSEL_SLIDES, MIN_CAROUSEL_SLIDES
 from hikepost.domain.models import PostPackage, PostState, Publication, transition_post
 from hikepost.hosting.b2 import B2Client, MediaHostError
 from hikepost.pipeline.render import slide_file_name
@@ -12,9 +13,6 @@ from hikepost.platforms.instagram import (
 )
 from hikepost.storage.posts import PostRepository
 
-MIN_CAROUSEL_SLIDES = 2
-MAX_CAROUSEL_SLIDES = 10
-
 
 class PublishError(Exception):
     pass
@@ -25,7 +23,10 @@ def slide_files(post: PostPackage, repository: PostRepository) -> list[Path]:
     if post.state != PostState.APPROVED:
         raise PublishError(f"Post is {post.state}; only approved posts can be published")
     if not MIN_CAROUSEL_SLIDES <= len(post.slides) <= MAX_CAROUSEL_SLIDES:
-        raise PublishError(f"A carousel needs 2–10 slides, the post has {len(post.slides)}")
+        raise PublishError(
+            f"A carousel needs {MIN_CAROUSEL_SLIDES}–{MAX_CAROUSEL_SLIDES} slides, "
+            f"the post has {len(post.slides)}"
+        )
     files = [
         repository.directory / "rendered" / slide_file_name(post, slide)
         for slide in sorted(post.slides, key=lambda slide: slide.ordinal)
