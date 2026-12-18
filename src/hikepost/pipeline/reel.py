@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from hikepost.media.images import srgb_image
 from hikepost.media.look import apply_look, look_key, write_cube
 from hikepost.media.video import H264_MASTER, grade_video, inspect_video
 from hikepost.pipeline.create import SOURCE_IMAGE_TYPES, SOURCE_VIDEO_TYPES
@@ -60,7 +61,7 @@ def _source(input_directory: Path, name: str) -> Path:
 
 def _grade_photo(source: Path, destination: Path, strength: float) -> None:
     with Image.open(source) as image:
-        upright = ImageOps.exif_transpose(image).convert("RGB")
+        upright = srgb_image(ImageOps.exif_transpose(image))
     apply_look(upright, strength).save(destination, format="JPEG", quality=95)
     destination.chmod(0o600)
 

@@ -1,12 +1,14 @@
+import io
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 from pillow_heif import register_heif_opener
 
 MAX_IMAGE_PIXELS = 100_000_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 register_heif_opener()
+SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +39,7 @@ def inspect_image(path: Path) -> ImageDetails:
 def normalize_image(source: Path, destination: Path) -> None:
     with Image.open(source) as image:
         transposed = ImageOps.exif_transpose(image)
-        normalized = _rgb_image(transposed)
+        normalized = srgb_image(transposed)
         destination.parent.mkdir(parents=True, exist_ok=True)
         normalized.save(destination, format="JPEG", quality=92, optimize=True)
     destination.chmod(0o600)
@@ -45,7 +47,7 @@ def normalize_image(source: Path, destination: Path) -> None:
 
 def write_preview(source: Path, destination: Path, max_side: int) -> None:
     with Image.open(source) as image:
-        preview = _rgb_image(image)
+        preview = srgb_image(image)
     preview.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
     destination.parent.mkdir(parents=True, exist_ok=True)
     preview.save(destination, format="JPEG", quality=85, optimize=True)
@@ -82,6 +84,23 @@ def _text(value: object) -> str:
     if isinstance(value, bytes):
         return value.decode("ascii", errors="ignore").upper()
     return str(value).upper()
+
+
+def srgb_image(image: Image.Image) -> Image.Image:
+    """The image as RGB in sRGB, the space Instagram, TikTok and Edits assume for JPEGs.
+
+    iPhone photos are Display P3; dropping the profile without converting makes them pale.
+    """
+    icc = image.info.get("icc_profile")
+    rgb = _rgb_image(image)
+    if not icc:
+        return rgb
+    profile = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+    if profile.profile.xcolor_space != "RGB ":
+        return rgb
+    converted = ImageCms.profileToProfile(rgb, profile, SRGB, outputMode="RGB")
+    assert converted is not None  # None only for in-place conversion
+    return converted
 
 
 def _rgb_image(image: Image.Image) -> Image.Image:

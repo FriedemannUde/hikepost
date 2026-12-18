@@ -30,8 +30,9 @@ post is a photo story.
 A route that ends within 100 m of its start height, a loop or out-and-back, shows one
 "Höhenmeter" figure; any other shows ascent and descent.
 
-Photos and videos share one colour look, with a strength per slide. Photos are not
-retouched individually. Videos last 3–60 s and are only cropped or fitted, trimmed of
+Photos are converted from their embedded profile (Display P3 on an iPhone) to sRGB,
+the space the platforms assume. Photos and videos share one colour look, with a
+strength per slide. Photos are not retouched individually. Videos last 3–60 s and are only cropped or fitted, trimmed of
 a black outro and encoded.
 
 ## Plans
