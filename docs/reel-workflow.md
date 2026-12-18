@@ -34,14 +34,17 @@ Times are seconds on the timeline, positions normalized canvas coordinates
 | Source range | `trim` (`left`, `right`), `slipClip` | `addMedia` adds the whole video and photos for 3 s; trim the left edge by the source in-point, the right edge to the length. |
 | Framing | `setTransform` `fitMode: fill` | Photos come in fitted with black bars; `fill` crops to the canvas. |
 | Pan a photo | `setTransformKeyframes`, `getTransformKeyframes` | Times are clip-relative and must lie strictly inside the clip; keyframes are linear. A photo filled into 9:16 at scale 1.33 leaves 0.17 of the canvas width on each side, so its centre `x` stays within 0.33–0.67. |
-| Text | `addText`, `setTextFont`, `setTextStyle`, `setTextPosition` | `setEmphasis` `backgroundPill` with a `color` gives the text box behind each line. |
+| Text | `addText`, `setTextFont`, `setTextStyle`, `setTextPosition` | `setEmphasis` `backgroundPill` with a `color` gives the text box behind each line. An emoji at the end of a line that fills the width wraps alone onto a new line: shorten the text or drop the emoji. |
 | Layers | `moveToLayer`, `tracks` | A higher track index draws on top. A moved element displaces overlapping ones to a new top track; empty tracks disappear, which shifts the indices. |
 | Audio | `setFade`, `applyEdits` `setVolume` | Video clips keep their own sound under the music; set their volume to 0 for music only. `setFade` sets omitted sides to 0. |
-| Swap media | `replaceElementMedia` | Keeps position and length but resets the source in-point to 0: `slipClip` it back. |
+| Swap media | `replaceElementMedia` | Keeps position, length, keyframes and volume but resets the source in-point to 0: `slipClip` it back. |
 | Music | `elements`, `addMusicTrack`, `searchMusic`, `getMusicTrackDetails` | Check `elements` for music first: the person often picks the song in the app. In a project with music, `addMusicTrack` adds at the playhead; a licensed song may come as a short window (`warning: duration`). |
 | Cut to the beat | `setBeatDensity`, `beatMarkers`, `applyEdits`, `elements` | Cut on the beats of [step 3](#3-find-the-beats), each on the last frame at or before the beat. Trims take relative deltas, so compute each from the boundary `elements` reports and check every boundary afterwards: shortening a main clip can shorten an overlay above it, even replace it under a new id, and leave a photo's pan ending early or its last keyframe past its end. `applyEdits` runs many trims as one undo step. |
 | Check | `frameSheet` with `times` | Renders the composition at the given times, text included. |
 | Save, export | `saveProject`, `setExportSettings`, `export`, `exportStatus` | The first `setExportSettings` call needs resolution, ratio, quality, dynamic range and frame rate together. Their `frameRate` sets only the bitrate. They apply to `export` only, not to the export panel in the app, which keeps its own values (even HDR): check it before exporting by hand. `export` writes HEVC, only to a new file below `~/Movies`. |
+
+The person often edits the project in the app between turns, which changes element
+ids and times. Read `elements` again before every change and keep their edits.
 
 Tools are loaded on demand; search the tool list by the behaviour you need (for
 example "emphasis" or "background"), not only by the visible result.
@@ -67,7 +70,9 @@ music from an export:
    ```
 
    It lists each beat's time, whether a bar starts there, and the frame to cut on.
+   It does not mark accents such as a bass hit or a drop; for a cut on one, ask the
+   person where it falls.
    Times are timeline seconds, since the export starts at the timeline's start. Bar
    starts are where the harmony changes most often, which a pickup in the melody does
    not move.
-3. Cut on the listed frames.
+3. Cut on the listed frames, then delete the export.
