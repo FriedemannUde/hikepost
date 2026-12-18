@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from hikepost.config import MAX_CAROUSEL_SLIDES
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -81,7 +83,7 @@ class Evidence(StrictModel):
 
 
 class Slide(StrictModel):
-    ordinal: int = Field(ge=1, le=10)
+    ordinal: int = Field(ge=1, le=MAX_CAROUSEL_SLIDES)
     asset_id: str
     role: str
     overlay_text: str | None = None
