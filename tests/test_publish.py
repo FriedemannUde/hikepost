@@ -9,6 +9,7 @@ from typing import cast
 import httpx
 import pytest
 
+from hikepost.config import MAX_CAROUSEL_SLIDES
 from hikepost.domain.models import PostPackage, PostState, Publication, Slide
 from hikepost.hosting.b2 import B2Client
 from hikepost.pipeline.publish import PublishError, publish_post
@@ -65,7 +66,7 @@ def repository(tmp_path: Path) -> PostRepository:
     return PostRepository(tmp_path)
 
 
-def post(state: PostState, publication: Publication | None = None) -> PostPackage:
+def post(state: PostState, publication: Publication | None = None, slides: int = 2) -> PostPackage:
     return PostPackage(
         post_id="hike-1",
         title="Tour",
@@ -78,7 +79,7 @@ def post(state: PostState, publication: Publication | None = None) -> PostPackag
         caption="Caption",
         slides=[
             Slide(ordinal=ordinal, asset_id=f"asset-{ordinal}", role="photo", alt_text="Foto")
-            for ordinal in (1, 2)
+            for ordinal in range(1, slides + 1)
         ],
         questions=[],
         publication=publication,
@@ -104,6 +105,14 @@ def test_approved_post_is_published_once_its_container_is_recorded(
     publish(post(PostState.APPROVED), repository, instagram)
     assert instagram.published == ["100"]
     assert repository.load().state == PostState.PUBLISHED
+
+
+def test_a_full_carousel_is_published(repository: PostRepository) -> None:
+    for ordinal in range(3, MAX_CAROUSEL_SLIDES + 1):
+        (repository.directory / "rendered" / f"{ordinal:02d}.jpg").touch()
+    instagram = FakeInstagram(repository)
+    publish(post(PostState.APPROVED, slides=MAX_CAROUSEL_SLIDES), repository, instagram)
+    assert instagram.published == ["100"]
 
 
 @pytest.mark.parametrize("state", [state for state in PostState if state != PostState.APPROVED])
