@@ -5,7 +5,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hikepost.config import ELEVATION_LOOP_TOLERANCE_M, NOTES_FILE, ROUTE_FIGURES_FILE
+from hikepost.config import (
+    ELEVATION_LOOP_TOLERANCE_M,
+    MAX_CAROUSEL_SLIDES,
+    NOTES_FILE,
+    ROUTE_FIGURES_FILE,
+)
 from hikepost.domain.models import (
     Evidence,
     PostPackage,
@@ -373,10 +378,10 @@ def _slides_for_assets(
         entries = _with_route_slide(
             entries, (route[0].route_id, "route", _route_alt_text(title, route[1]))
         )
-    entries = [*entries[: 10 - len(closing)], *closing]
+    entries = [*entries[: MAX_CAROUSEL_SLIDES - len(closing)], *closing]
     return [
         Slide(ordinal=ordinal, asset_id=asset_id, role=role, overlay_text=None, alt_text=alt_text)
-        for ordinal, (asset_id, role, alt_text) in enumerate(entries[:10], start=1)
+        for ordinal, (asset_id, role, alt_text) in enumerate(entries[:MAX_CAROUSEL_SLIDES], start=1)
     ]
 
 

@@ -22,7 +22,7 @@ decisions to the author.
 
 ## The carousel
 
-A carousel has 2–10 slides in 4:5. By default the strongest photo opens it, the route
+A carousel has 2–20 slides in 4:5. By default the strongest photo opens it, the route
 slide follows, and a Komoot flyover video (file name contains "komoot") closes it.
 Without a GPX export a Komoot screenshot serves as route slide; without either, the
 post is a photo story.
