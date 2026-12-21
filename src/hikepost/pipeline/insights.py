@@ -1,9 +1,13 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from hikepost.config import artifacts_directory
 from hikepost.domain.models import StrictModel
-from hikepost.platforms.instagram import InstagramClient, InstagramCredentials
+from hikepost.platforms.instagram import (
+    MAX_ACCOUNT_INSIGHT_DAYS,
+    InstagramClient,
+    InstagramCredentials,
+)
 
 INSIGHTS_FILE = "instagram-insights.json"
 
@@ -19,13 +23,40 @@ class MediaInsights(StrictModel):
     metrics: dict[str, int | float] | None
 
 
+class AccountSnapshot(StrictModel):
+    followers: int
+    following: int
+    posts: int
+    # Totals over the window; metrics Meta withholds (some below 100 followers) are absent.
+    since: datetime
+    until: datetime
+    metrics: dict[str, int | float]
+    reach_by_follow_type: dict[str, int | float]
+
+
 class InsightsSnapshot(StrictModel):
     username: str
     fetched_at: datetime
+    account: AccountSnapshot
     media: list[MediaInsights]
 
 
 def fetch_insights(client: InstagramClient, credentials: InstagramCredentials) -> InsightsSnapshot:
+    fetched_at = datetime.now(UTC)
+    since = fetched_at - timedelta(days=MAX_ACCOUNT_INSIGHT_DAYS)
+    counts = client.account_counts(credentials.user_id)
+    totals = client.account_insights(
+        credentials.user_id, int(since.timestamp()), int(fetched_at.timestamp())
+    )
+    account = AccountSnapshot(
+        followers=counts.followers_count,
+        following=counts.follows_count,
+        posts=counts.media_count,
+        since=since,
+        until=fetched_at,
+        metrics=totals.metrics,
+        reach_by_follow_type=totals.reach_by_follow_type,
+    )
     media = [
         MediaInsights(
             id=item.id,
@@ -39,7 +70,7 @@ def fetch_insights(client: InstagramClient, credentials: InstagramCredentials) -
         for item in client.media(credentials.user_id)
     ]
     return InsightsSnapshot(
-        username=credentials.username, fetched_at=datetime.now(UTC), media=media
+        username=credentials.username, fetched_at=fetched_at, account=account, media=media
     )
 
 

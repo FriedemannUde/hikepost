@@ -47,11 +47,17 @@ settings; switch it off in the Instagram app after each token, insights and
 comments still work. `hikepost auth
 instagram-insights` prompts for the account ID and token, checks that one
 insight of the latest post can be read, and stores the token under its own
-Keychain entry. `hikepost instagram insights` reads the lifetime metrics of every
-post into `artifacts/instagram-insights.json`; posts Meta keeps no insights for
-are listed without metrics. Meta keeps media insights for two years, delays data up to 48
-hours, and withholds some metrics from accounts under 100 followers. Sources:
-[media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/)
+Keychain entry. `hikepost instagram insights` writes to
+`artifacts/instagram-insights.json` the account's follower, following and post
+counts, its totals over the last 30 days (views, reach also split into followers
+and non-followers, accounts engaged, interactions, profile views, follows and
+unfollows), and the lifetime metrics of every post; posts Meta keeps no insights
+for are listed without metrics. Meta accepts at most 30 days per account request,
+keeps media insights for two years, delays data up to 48 hours, and withholds some
+metrics, follows and unfollows among them, from accounts under 100 followers.
+Sources:
+[media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/),
+[account insights](https://developers.facebook.com/documentation/instagram-platform/api-reference/instagram-user/insights)
 and [Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login).
 
 Sources: [Meta Instagram content-publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [Meta Instagram API documentation](https://developers.facebook.com/docs/instagram-api/), and [Instagram API Postman collection](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api).
