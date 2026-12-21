@@ -309,7 +309,8 @@ def media_test(confirm: ConfirmOption = False, json_output: JsonOption = False) 
 
 @instagram_app.command("insights")
 def instagram_insights(json_output: JsonOption = False) -> None:
-    """Read lifetime insights of all posts into artifacts/instagram-insights.json."""
+    """Read follower counts, 30-day account totals and lifetime insights of all posts into
+    artifacts/instagram-insights.json."""
     try:
         credentials = load_instagram_credentials(INSIGHTS_KEYCHAIN_ACCOUNT)
         if credentials is None:
@@ -320,10 +321,16 @@ def instagram_insights(json_output: JsonOption = False) -> None:
         _fail(str(error), json_output)
     path = save_insights(snapshot, Path.cwd())
     missing = sum(1 for item in snapshot.media if item.metrics is None)
+    followers = snapshot.account.followers
     _echo(
-        {"path": _display_path(path), "posts": str(len(snapshot.media)), "without": str(missing)},
-        f"Read insights of {len(snapshot.media)} posts ({missing} without data) into "
-        f"{_display_path(path)}.",
+        {
+            "path": _display_path(path),
+            "followers": str(followers),
+            "posts": str(len(snapshot.media)),
+            "without": str(missing),
+        },
+        f"{followers} followers. Read insights of the account and {len(snapshot.media)} posts "
+        f"({missing} without data) into {_display_path(path)}.",
         json_output,
     )
 

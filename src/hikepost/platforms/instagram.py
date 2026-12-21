@@ -46,6 +46,18 @@ REELS_INSIGHT_METRICS = (
     "ig_reels_video_view_total_time",
     "reels_skip_rate",
 )
+ACCOUNT_FIELDS = "id,followers_count,follows_count,media_count"
+# follows_and_unfollows stays empty below 100 followers; Meta returns no row then.
+ACCOUNT_INSIGHT_METRICS = (
+    "views",
+    "reach",
+    "accounts_engaged",
+    "total_interactions",
+    "profile_views",
+    "follows_and_unfollows",
+)
+# The longest span Meta accepts between since and until.
+MAX_ACCOUNT_INSIGHT_DAYS = 30
 
 
 class InstagramError(Exception):
@@ -138,6 +150,44 @@ class _Insight(_Response):
 
 class _Insights(_Response):
     data: list[_Insight]
+
+
+class AccountCounts(_Response):
+    id: str
+    followers_count: int
+    follows_count: int
+    media_count: int
+
+
+class _BreakdownResult(_Response):
+    dimension_values: list[str]
+    value: int | float
+
+
+class _Breakdown(_Response):
+    results: list[_BreakdownResult]
+
+
+class _TotalValue(_Response):
+    value: int | float
+    breakdowns: list[_Breakdown] = []
+
+
+class _AccountInsight(_Response):
+    name: str
+    total_value: _TotalValue
+
+
+class _AccountInsights(_Response):
+    data: list[_AccountInsight]
+
+
+@dataclass(frozen=True, slots=True)
+class AccountInsights:
+    """Totals over a window; reach is also split into followers and non-followers."""
+
+    metrics: dict[str, int | float]
+    reach_by_follow_type: dict[str, int | float]
 
 
 class _ContainerStatus(_Response):
@@ -247,6 +297,45 @@ class InstagramClient:
         return {
             insight.name: insight.values[0].value for insight in insights.data if insight.values
         }
+
+    def account_counts(self, user_id: str) -> AccountCounts:
+        _require_user_id(user_id)
+        counts = self._get(f"/{user_id}", {"fields": ACCOUNT_FIELDS}, AccountCounts)
+        if counts.id != user_id:
+            raise InstagramError("Instagram returned a different account")
+        return counts
+
+    def account_insights(self, user_id: str, since: int, until: int) -> AccountInsights:
+        """Account totals between two Unix times at most MAX_ACCOUNT_INSIGHT_DAYS apart."""
+        _require_user_id(user_id)
+        if not 0 < until - since <= MAX_ACCOUNT_INSIGHT_DAYS * 86400:
+            raise InstagramError(
+                f"Account insights need a window of 1 s to {MAX_ACCOUNT_INSIGHT_DAYS} days"
+            )
+        window = {
+            "period": "day",
+            "metric_type": "total_value",
+            "since": str(since),
+            "until": str(until),
+        }
+        path = f"/{user_id}/insights"
+        totals = self._get(
+            path, {**window, "metric": ",".join(ACCOUNT_INSIGHT_METRICS)}, _AccountInsights
+        )
+        # A breakdown applies to every metric of a request, so reach is asked for alone.
+        reach = self._get(
+            path, {**window, "metric": "reach", "breakdown": "follow_type"}, _AccountInsights
+        )
+        return AccountInsights(
+            metrics={insight.name: insight.total_value.value for insight in totals.data},
+            reach_by_follow_type={
+                result.dimension_values[0].lower(): result.value
+                for insight in reach.data
+                for breakdown in insight.total_value.breakdowns
+                for result in breakdown.results
+                if result.dimension_values
+            },
+        )
 
     def publishing_quota(self, user_id: str) -> PublishingQuota:
         """Fails without the content-publish permission, so it doubles as a scope check."""
