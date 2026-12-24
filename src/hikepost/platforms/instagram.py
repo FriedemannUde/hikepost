@@ -2,6 +2,7 @@ import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from types import TracebackType
 from typing import Any
 
@@ -21,6 +22,14 @@ CONTAINER_TIMEOUT_SECONDS = 300.0
 URL_PATTERN = re.compile(r"https?://\S+")
 MEDIA_FIELDS = "id,caption,media_type,media_product_type,timestamp,permalink"
 MEDIA_PAGE_SIZE = "50"
+# Fields go into a nested query, so a username must not contain its syntax.
+USERNAME_PATTERN = re.compile(r"[A-Za-z0-9._]{1,30}")
+DISCOVERY_FIELDS = (
+    "username,followers_count,media.limit(50)"
+    "{media_product_type,timestamp,permalink,caption,view_count,like_count,comments_count}"
+)
+# Personal, age-gated, renamed and unknown accounts are all reported as an invalid user.
+UNKNOWN_ACCOUNT_ERROR_CODE = 110
 # Meta reports media it keeps no insights for (some older posts) as an invalid parameter.
 NO_INSIGHTS_ERROR_CODE = 100
 FEED_INSIGHT_METRICS = (
@@ -123,6 +132,31 @@ class InstagramMedia(_Response):
     timestamp: str
     permalink: str | None = None
     caption: str = ""
+
+
+class PublicMedia(_Response):
+    media_product_type: str
+    timestamp: datetime
+    permalink: str | None = None
+    caption: str = ""
+    # Only reels carry views; owners can hide likes.
+    view_count: int | None = None
+    like_count: int | None = None
+    comments_count: int | None = None
+
+
+class _PublicMediaList(_Response):
+    data: list[PublicMedia] = []
+
+
+class PublicAccount(_Response):
+    username: str
+    followers_count: int
+    media: _PublicMediaList = _PublicMediaList()
+
+
+class _Discovery(_Response):
+    business_discovery: PublicAccount
 
 
 class _Cursors(_Response):
@@ -336,6 +370,20 @@ class InstagramClient:
                 if result.dimension_values
             },
         )
+
+    def public_account(self, user_id: str, username: str) -> PublicAccount | None:
+        """Another professional account with its 50 latest posts; None if Meta does not show it."""
+        _require_user_id(user_id)
+        if not USERNAME_PATTERN.fullmatch(username):
+            raise InstagramError(f"Invalid Instagram username: {username!r}")
+        fields = f"business_discovery.username({username}){{{DISCOVERY_FIELDS}}}"
+        try:
+            response = self._http.get(f"/{user_id}", params={"fields": fields})
+        except httpx.HTTPError:
+            raise InstagramError("Instagram Graph API is unreachable") from None
+        if response.status_code == 400 and self._error_code(response) == UNKNOWN_ACCOUNT_ERROR_CODE:
+            return None
+        return self._parse(response, _Discovery).business_discovery
 
     def publishing_quota(self, user_id: str) -> PublishingQuota:
         """Fails without the content-publish permission, so it doubles as a scope check."""
