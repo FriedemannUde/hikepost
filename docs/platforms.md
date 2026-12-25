@@ -55,10 +55,25 @@ unfollows), and the lifetime metrics of every post; posts Meta keeps no insights
 for are listed without metrics. Meta accepts at most 30 days per account request,
 keeps media insights for two years, delays data up to 48 hours, and withholds some
 metrics, follows and unfollows among them, from accounts under 100 followers.
+
+The insights token also reads other professional accounts through Business Discovery:
+followers and the latest posts, with views for reels. `hikepost instagram
+inspiration` compares each reel with the median of its account's other recent reels,
+so an idea that carried a small account ranks above a large account's routine
+reach. It reads the usernames in `artifacts/inspiration-accounts.txt` and writes the
+strongest outliers to `artifacts/inspiration/<date>.md`. Meta's view counts include
+paid views, so a reel with less than a quarter of its account's usual likes per view is
+listed apart as probably promoted. Skip rate, watch time, shares and saves exist only
+for one's own account. Reels younger than two days
+wait for the next run; run weekly, the default window covers each reel once. Meta
+shows no personal or age-gated accounts and offers no search for accounts; hashtag
+search needs app review and returns no views.
+
 Sources:
 [media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/),
-[account insights](https://developers.facebook.com/documentation/instagram-platform/api-reference/instagram-user/insights)
-and [Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login).
+[account insights](https://developers.facebook.com/documentation/instagram-platform/api-reference/instagram-user/insights),
+[Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login)
+and [Business Discovery](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/business-discovery).
 
 Sources: [Meta Instagram content-publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [Meta Instagram API documentation](https://developers.facebook.com/docs/instagram-api/), and [Instagram API Postman collection](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api).
 

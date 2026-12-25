@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import webbrowser
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -40,6 +41,12 @@ from hikepost.pipeline.creative import apply_proposal, load_proposal, prepare_cr
 from hikepost.pipeline.export import ExportError, export_tiktok
 from hikepost.pipeline.hikes import create_hike, list_hikes, write_notes
 from hikepost.pipeline.insights import fetch_insights, save_insights
+from hikepost.pipeline.inspiration import (
+    InspirationError,
+    find_inspiration,
+    load_accounts,
+    save_report,
+)
 from hikepost.pipeline.publish import PublishError, publish_post, slide_files
 from hikepost.pipeline.reel import ReelMediaError, grade_reel_media
 from hikepost.pipeline.render import render_post
@@ -59,7 +66,8 @@ post_app = typer.Typer(no_args_is_help=True, help="Build, refine, and approve a 
 auth_app = typer.Typer(no_args_is_help=True, help="Store and check credentials.")
 media_app = typer.Typer(no_args_is_help=True, help="Stage media on Backblaze B2.")
 instagram_app = typer.Typer(
-    no_args_is_help=True, help="Publish approved posts to Instagram and read insights."
+    no_args_is_help=True,
+    help="Publish approved posts to Instagram, read insights and find inspiration.",
 )
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
 reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels.")
@@ -331,6 +339,39 @@ def instagram_insights(json_output: JsonOption = False) -> None:
         },
         f"{followers} followers. Read insights of the account and {len(snapshot.media)} posts "
         f"({missing} without data) into {_display_path(path)}.",
+        json_output,
+    )
+
+
+@instagram_app.command("inspiration")
+def instagram_inspiration(
+    days: Annotated[
+        int, typer.Option(min=1, max=90, help="Days to cover; reels younger than two are left out.")
+    ] = 7,
+    json_output: JsonOption = False,
+) -> None:
+    """List reels that did far better than usual for their account, from the accounts in
+    artifacts/inspiration-accounts.txt, into artifacts/inspiration/<date>.md."""
+    now = datetime.now(UTC)
+    try:
+        usernames = load_accounts(Path.cwd())
+        credentials = load_instagram_credentials(INSIGHTS_KEYCHAIN_ACCOUNT)
+        if credentials is None:
+            _fail("No insights token; run `hikepost auth instagram-insights`", json_output)
+        with InstagramClient(credentials.access_token) as client:
+            inspiration = find_inspiration(client, credentials, usernames, now, days)
+    except (InspirationError, InstagramError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    path = save_report(inspiration, Path.cwd(), now, days)
+    _echo(
+        {
+            "path": _display_path(path),
+            "accounts": str(len(usernames)),
+            "outliers": str(len(inspiration.outliers)),
+            "unavailable": ",".join(inspiration.unavailable),
+        },
+        f"{len(inspiration.outliers)} outliers from {len(usernames)} accounts "
+        f"({len(inspiration.unavailable)} unavailable) in {_display_path(path)}.",
         json_output,
     )
 
