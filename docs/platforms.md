@@ -61,7 +61,10 @@ followers and the latest posts, with views for reels. `hikepost instagram
 inspiration` compares each reel with the median of its account's other recent reels,
 so an idea that carried a small account ranks above a large account's routine
 reach. It reads the usernames in `artifacts/inspiration-accounts.txt` and writes the
-strongest outliers to `artifacts/inspiration/<date>.md`. Reels younger than two days
+strongest outliers to `artifacts/inspiration/<date>.md`. Meta's view counts include
+paid views, so a reel with less than a quarter of its account's usual likes per view is
+listed apart as probably promoted. Skip rate, watch time, shares and saves exist only
+for one's own account. Reels younger than two days
 wait for the next run; run weekly, the default window covers each reel once. Meta
 shows no personal or age-gated accounts and offers no search for accounts; hashtag
 search needs app review and returns no views.
