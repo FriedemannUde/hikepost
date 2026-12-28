@@ -76,3 +76,42 @@ music from an export:
    starts are where the harmony changes most often, which a pickup in the melody does
    not move.
 3. Cut on the listed frames, then delete the export.
+
+## 4. Review the reel
+
+Whoever builds a reel knows the joke and cannot see it fresh. So a second agent,
+[`reel-reviewer`](../.claude/agents/reel-reviewer.md), looks at the finished reel before
+the person does. It starts without the conversation and never learns the idea.
+
+```text
+export ─► review folder ─► review ─► weigh ─► watch and post
+builder        code       reviewer  builder       person
+   ▲                                   │
+   └───────── fix, at most twice ──────┘
+```
+
+1. Export the reel with its music as in [step 3](#3-find-the-beats).
+2. Make the review folder: frames, heard words, measurements and caption, and as
+   `criteria.md` the channel's own criteria from `artifacts/reel-criteria.md`. Speech
+   recognition mishears songs and misses sounds: correct its words, and add the song and
+   the sounds that matter. Write what is heard, not what it is for.
+3. Start `reel-reviewer` with the path of the folder and nothing else.
+4. Compare its retelling with the idea, then weigh every no, every `null` and every
+   proposed change:
+
+   | The objection | What to do |
+   |---|---|
+   | Viewers would stumble there too | Fix it and have the new export reviewed. |
+   | The reviewer lacked something viewers have: voice, melody, movement, a known song or trend | Set it aside and name what was missing. |
+   | It questions a deliberate choice | Leave it to the person. |
+
+   "It is meant differently" is no reason to set an objection aside: viewers do not know
+   that either.
+5. Check the claims it lists against their sources.
+6. Hand over the reel with the retelling, what was fixed, and what was set aside and why.
+   If viewers would still miss the idea after two rounds, propose to drop it.
+
+The review tells whether a reel is understood and where it is flawed. It does not predict
+reach: on posted reels, strong and weak ones get the same answers. So it never holds a
+reel back, and only `hikepost instagram insights`, read two days after posting, tells
+what works.

@@ -3,7 +3,8 @@
 A typed Python CLI. `typer` provides the commands, `pydantic` the schemas at every
 boundary, `httpx` the REST calls, Pillow and a bundled `ffmpeg` the rendering. There
 is no agent framework and no model API call: the coding agent that runs the CLI is the
-creative step, reading and writing JSON files.
+creative step, reading and writing JSON files. A second agent
+[reviews finished reels](reel-workflow.md#4-review-the-reel).
 
 ```text
 input folder ─► snapshot ─► brief ─► proposal ─► render ─► review ─► publish
