@@ -1,4 +1,5 @@
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,11 @@ UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 UPLOAD_HOST = "www.googleapis.com"
 # YouTube answers only after it has stored the whole file.
 UPLOAD_TIMEOUT = httpx.Timeout(60.0, read=600.0)
+THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
+THUMBNAIL_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+MAX_THUMBNAIL_BYTES = 50 * 1024 * 1024
+PROCESSING_POLL_SECONDS = 5.0
+PROCESSING_TIMEOUT_SECONDS = 600.0
 VIDEO_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime"}
 TRAVEL_CATEGORY = "19"
 MAX_TITLE_LENGTH = 100
@@ -84,6 +90,18 @@ class _VideoStatus(_Response):
 class _Video(_Response):
     id: str
     status: _VideoStatus
+
+
+class _Processing(_Response):
+    processingStatus: str
+
+
+class _ProcessedVideo(_Response):
+    processingDetails: _Processing
+
+
+class _ProcessedVideos(_Response):
+    items: list[_ProcessedVideo] = []
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,6 +246,51 @@ def upload_private_video(
     if uploaded.status.privacyStatus != "private":
         raise YouTubeError(f"Video {uploaded.id} is not private; check YouTube Studio at once")
     return uploaded.id
+
+
+def check_thumbnail(image: Path) -> None:
+    if not image.is_file() or image.suffix.lower() not in THUMBNAIL_TYPES:
+        raise YouTubeError(f"Not a JPEG or PNG file: {image.name}")
+    if image.stat().st_size > MAX_THUMBNAIL_BYTES:
+        raise YouTubeError("The thumbnail is larger than 50 MB")
+
+
+def set_thumbnail(video_id: str, image: Path, access_token: str, http: httpx.Client) -> None:
+    """Replace the thumbnail; YouTube accepts one for a Short only after processing the video."""
+    check_thumbnail(image)
+    _wait_until_processed(video_id, access_token, http)
+    try:
+        response = http.post(
+            THUMBNAIL_URL,
+            params={"videoId": video_id, "uploadType": "media"},
+            content=image.read_bytes(),
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": THUMBNAIL_TYPES[image.suffix.lower()],
+            },
+            timeout=UPLOAD_TIMEOUT,
+        )
+    except httpx.HTTPError:
+        raise YouTubeError("The thumbnail upload was interrupted") from None
+    _parse(response, _Response, access_token)
+
+
+def _wait_until_processed(video_id: str, access_token: str, http: httpx.Client) -> None:
+    deadline = time.monotonic() + PROCESSING_TIMEOUT_SECONDS
+    params = {"part": "processingDetails", "id": video_id}
+    while True:
+        response = _get("/videos", params, access_token, http)
+        videos = _parse(response, _ProcessedVideos, access_token).items
+        if not videos:
+            raise YouTubeError(f"The channel has no video {video_id}")
+        status = videos[0].processingDetails.processingStatus
+        if status == "succeeded":
+            return
+        if status != "processing":
+            raise YouTubeError(f"YouTube could not process the video: {status}")
+        if time.monotonic() > deadline:
+            raise YouTubeError("YouTube did not finish processing the video in time")
+        time.sleep(PROCESSING_POLL_SECONDS)
 
 
 def _get(

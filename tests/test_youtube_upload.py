@@ -10,6 +10,7 @@ from hikepost.platforms.youtube import (
     Channel,
     YouTubeError,
     fetch_upload_titles,
+    set_thumbnail,
     upload_private_video,
 )
 
@@ -71,3 +72,25 @@ def test_titles_of_all_pages_are_read() -> None:
     channel = Channel(id="c", handle="@c", uploads_playlist="u")
     with httpx.Client(transport=httpx.MockTransport(answer)) as http:
         assert fetch_upload_titles(channel, "token", http) == {"new", "old"}
+
+
+def test_thumbnail_waits_for_processing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    states = iter(["processing", "succeeded"])
+    calls: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            calls.append("thumbnail")
+            return httpx.Response(200, json={})
+        state = next(states)
+        calls.append(state)
+        return httpx.Response(
+            200, json={"items": [{"processingDetails": {"processingStatus": state}}]}
+        )
+
+    monkeypatch.setattr("hikepost.platforms.youtube.time.sleep", lambda seconds: None)
+    image = tmp_path / "cover.jpg"
+    image.write_bytes(b"cover")
+    with httpx.Client(transport=httpx.MockTransport(answer)) as http:
+        set_thumbnail("v1", image, "token", http)
+    assert calls == ["processing", "succeeded", "thumbnail"]
