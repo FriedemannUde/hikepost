@@ -56,6 +56,9 @@ A picture that changes after the sound is noticed sooner than one that changes b
 it (ITU-R BT.1359: about 45 ms against 125 ms), so rounding to the nearest frame can
 already be heard.
 
+A text or card starts on the cut or on a beat of its own. A few frames after a cut it
+looks like a slip.
+
 Edits' `beatMarkers` gives beats and downbeats in timeline seconds. They are often
 wrong, so ask the person whether they sit on the music; hand-placed markers
 (`addBeatMarker`) take precedence. Edits cannot analyse licensed music itself
@@ -98,9 +101,9 @@ builder        code       reviewer  builder       person
    ```
 
    It writes to `artifacts/reviews/<export>/`: frames with time stamps and the words heard,
-   cuts, black gaps and loudness, the caption, and as `criteria.md` the channel's own
-   criteria from `artifacts/reel-criteria.md`. Everything runs on this Mac; the first run
-   downloads the speech model, about 480 MB.
+   cuts, overlays that come just after one, black gaps and loudness, the caption, and as
+   `criteria.md` the channel's own criteria from `artifacts/reel-criteria.md`. Everything
+   runs on this Mac; the first run downloads the speech model, about 480 MB.
 3. Correct `sound.txt` in the folder and run the command again. Speech recognition mishears
    songs and misses sounds, so add the song and the sounds that matter. Write what is
    heard, not what it is for. For a later export with the same sound, pass the corrected
@@ -116,7 +119,8 @@ builder        code       reviewer  builder       person
    | It questions a deliberate choice | Leave it to the person. |
 
    "It is meant differently" is no reason to set an objection aside: viewers do not know
-   that either.
+   that either. The reviewer cannot hear the beat, so check that a fix leaves everything
+   that sits on one in place.
 6. Check the claims it lists against their sources.
 7. Hand over the reel with the retelling, what was fixed, and what was set aside and why.
    If viewers would still miss the idea after two rounds, propose to drop it.

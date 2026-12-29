@@ -1,5 +1,8 @@
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+import httpx
 
 from hikepost.config import artifacts_directory
 from hikepost.domain.models import StrictModel
@@ -8,8 +11,10 @@ from hikepost.platforms.instagram import (
     InstagramClient,
     InstagramCredentials,
 )
+from hikepost.platforms.youtube import Channel, fetch_analytics, fetch_videos
 
-INSIGHTS_FILE = "instagram-insights.json"
+INSTAGRAM_FILE = "instagram-insights.json"
+YOUTUBE_FILE = "youtube-insights.json"
 
 
 class MediaInsights(StrictModel):
@@ -39,6 +44,26 @@ class InsightsSnapshot(StrictModel):
     fetched_at: datetime
     account: AccountSnapshot
     media: list[MediaInsights]
+
+
+class VideoInsights(StrictModel):
+    id: str
+    title: str
+    privacy: str
+    timestamp: str
+    # Current counters.
+    views: int
+    likes: int
+    comments: int
+    # Lifetime report, days behind the counters; None: YouTube has none yet.
+    analytics: dict[str, int | float] | None
+
+
+class YouTubeSnapshot(StrictModel):
+    handle: str
+    fetched_at: datetime
+    subscribers: int
+    videos: list[VideoInsights]
 
 
 def fetch_insights(client: InstagramClient, credentials: InstagramCredentials) -> InsightsSnapshot:
@@ -74,8 +99,24 @@ def fetch_insights(client: InstagramClient, credentials: InstagramCredentials) -
     )
 
 
-def save_insights(snapshot: InsightsSnapshot, workspace: Path) -> Path:
-    path = artifacts_directory(workspace) / INSIGHTS_FILE
+def fetch_youtube_insights(
+    channel: Channel, access_token: str, http: httpx.Client
+) -> YouTubeSnapshot:
+    videos = fetch_videos(channel, access_token, http)
+    analytics = fetch_analytics([video.id for video in videos], access_token, http)
+    return YouTubeSnapshot(
+        handle=channel.handle,
+        fetched_at=datetime.now(UTC),
+        subscribers=channel.subscribers,
+        videos=[
+            VideoInsights(**asdict(video), analytics=analytics.get(video.id)) for video in videos
+        ],
+    )
+
+
+def save_insights(snapshot: InsightsSnapshot | YouTubeSnapshot, workspace: Path) -> Path:
+    file = YOUTUBE_FILE if isinstance(snapshot, YouTubeSnapshot) else INSTAGRAM_FILE
+    path = artifacts_directory(workspace) / file
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(snapshot.model_dump_json(indent=1) + "\n", encoding="utf-8")
     return path

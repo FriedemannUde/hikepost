@@ -38,4 +38,4 @@ a black outro and encoded.
 ## Plans
 
 - Read-only statistics from Instagram and TikTok.
-- YouTube Shorts, once the tool renders vertical video.
+- Read-only statistics from YouTube.

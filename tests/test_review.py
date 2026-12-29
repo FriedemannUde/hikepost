@@ -31,6 +31,17 @@ def test_a_fast_pan_is_no_cut() -> None:
     assert cuts.find_cuts(pan) == []
 
 
+@pytest.mark.parametrize(("card_frame", "late"), [(30, []), (34, [1.13]), (50, [])])
+def test_a_card_just_after_a_cut_is_late(card_frame: int, late: list[float]) -> None:
+    width, height = cuts.FRAME_SIZE
+    shots = np.random.default_rng(1).integers(0, 100, (2, height, width, 3), np.uint8)
+    frames = np.repeat(shots, 30, axis=0)
+    frames[30:] += 100
+    frames[card_frame:, 20:40, 5:50] = 255
+    assert cuts.find_cuts(frames)[0] == 1.0
+    assert cuts.find_late_overlays(frames, [1.0]) == late
+
+
 def test_words_land_in_the_row_of_their_second() -> None:
     assert parse_sound("0\tHallo\n1.5\tWelt\n5\tMuh\n\n8\t\n") == {0: "Hallo Welt", 2: "Muh", 4: ""}
     with pytest.raises(ReviewError, match="Line 2"):
