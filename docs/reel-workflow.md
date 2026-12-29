@@ -91,12 +91,22 @@ builder        code       reviewer  builder       person
 ```
 
 1. Export the reel with its music as in [step 3](#3-find-the-beats).
-2. Make the review folder: frames, heard words, measurements and caption, and as
-   `criteria.md` the channel's own criteria from `artifacts/reel-criteria.md`. Speech
-   recognition mishears songs and misses sounds: correct its words, and add the song and
-   the sounds that matter. Write what is heard, not what it is for.
-3. Start `reel-reviewer` with the path of the folder and nothing else.
-4. Compare its retelling with the idea, then weigh every no, every `null` and every
+2. Make the review folder:
+
+   ```text
+   hikepost reel check "<export.mp4>" [--caption "<file>"] [--sound "<sound.txt>"] [--json]
+   ```
+
+   It writes to `artifacts/reviews/<export>/`: frames with time stamps and the words heard,
+   cuts, black gaps and loudness, the caption, and as `criteria.md` the channel's own
+   criteria from `artifacts/reel-criteria.md`. Everything runs on this Mac; the first run
+   downloads the speech model, about 480 MB.
+3. Correct `sound.txt` in the folder and run the command again. Speech recognition mishears
+   songs and misses sounds, so add the song and the sounds that matter. Write what is
+   heard, not what it is for. For a later export with the same sound, pass the corrected
+   file as `--sound`.
+4. Start `reel-reviewer` with the path of the folder and nothing else.
+5. Compare its retelling with the idea, then weigh every no, every `null` and every
    proposed change:
 
    | The objection | What to do |
@@ -107,8 +117,8 @@ builder        code       reviewer  builder       person
 
    "It is meant differently" is no reason to set an objection aside: viewers do not know
    that either.
-5. Check the claims it lists against their sources.
-6. Hand over the reel with the retelling, what was fixed, and what was set aside and why.
+6. Check the claims it lists against their sources.
+7. Hand over the reel with the retelling, what was fixed, and what was set aside and why.
    If viewers would still miss the idea after two rounds, propose to drop it.
 
 The review tells whether a reel is understood and where it is flawed. It does not predict

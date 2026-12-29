@@ -210,10 +210,39 @@ def write_video_preview(source: Path, destination: Path, duration: float, max_si
 
 def read_audio(path: Path, sample_rate: int) -> np.ndarray:
     """The audio of a video or audio file as mono float32 samples."""
+    raw = _decode(path, ["-vn", "-ac", "1", "-ar", str(sample_rate), "-f", "f32le"])
+    if not raw:
+        raise VideoError(f"No audio in {path.name}")
+    return np.frombuffer(raw, np.float32)
+
+
+def read_frames(path: Path, frame_rate: int, size: tuple[int, int]) -> np.ndarray:
+    """RGB frames `1 / frame_rate` apart, each as shown at its time, fitted into `size` on black."""
+    width, height = size
+    # Rounding up assigns a time the last picture at or before it, not the next one.
+    fitted = (
+        f"fps={frame_rate}:round=up,"
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:-1:-1"
+    )
+    raw = _decode(path, ["-an", "-vf", fitted, "-pix_fmt", "rgb24", "-f", "rawvideo"])
+    if not raw:
+        raise VideoError(f"No picture in {path.name}")
+    return np.frombuffer(raw, np.uint8).reshape(-1, height, width, 3)
+
+
+def black_segments(source: Path, min_seconds: float) -> list[tuple[float, float]]:
+    """Start and end of every black passage of at least `min_seconds`."""
+    detect = f"blackdetect=d={min_seconds}:pix_th=0.10"
+    log = _run(["-i", str(source), "-vf", detect, "-an", "-f", "null", "-"])
+    return [(float(start), float(end)) for start, end in BLACK_PATTERN.findall(log)]
+
+
+def _decode(path: Path, options: list[str]) -> bytes:
+    """Raw samples of a file; empty when it has no such stream."""
     command = [
         imageio_ffmpeg.get_ffmpeg_exe(),
         *("-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(path)),
-        *("-vn", "-ac", "1", "-ar", str(sample_rate), "-f", "f32le", "-"),
+        *(*options, "-"),
     ]
     try:
         completed = subprocess.run(
@@ -221,9 +250,7 @@ def read_audio(path: Path, sample_rate: int) -> np.ndarray:
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise VideoError("ffmpeg could not run") from error
-    if completed.returncode != 0 or not completed.stdout:
-        raise VideoError(f"No audio in {path.name}")
-    return np.frombuffer(completed.stdout, np.float32)
+    return completed.stdout if completed.returncode == 0 else b""
 
 
 def _is_hdr(path: Path) -> bool:
@@ -234,10 +261,7 @@ def _is_hdr(path: Path) -> bool:
 
 def _content_end(source: Path, duration: float) -> float:
     """End of the video without a trailing black segment (e.g. an app's logo outro)."""
-    result = _run(
-        ["-i", str(source), "-vf", "blackdetect=d=0.5:pix_th=0.10", "-an", "-f", "null", "-"]
-    )
-    segments = [(float(start), float(end)) for start, end in BLACK_PATTERN.findall(result)]
+    segments = black_segments(source, 0.5)
     if segments and segments[-1][1] >= duration - 0.2:
         return segments[-1][0]
     return duration

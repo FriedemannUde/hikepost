@@ -19,8 +19,9 @@ src/hikepost/
   config.py     paths and shared constants
   domain/       post schema and state transitions
   ai/           schemas of the brief and the proposal
-  pipeline/     create, apply, render, publish, export, insights, inspiration, reel media
-  media/        images, video, colour look, beats, route map
+  pipeline/     create, apply, render, publish, export, insights, inspiration, reel media,
+                reel review
+  media/        images, video, colour look, beats, cuts, speech, contact sheets, route map
   platforms/    Instagram client
   hosting/      Backblaze B2 staging
   auth/         Keychain access
@@ -79,6 +80,8 @@ huts and peaks on it come first. Tiles are cached in `~/Library/Caches/hikepost/
   remote responses are parsed into strict models.
 - Files in the bundle are readable only by the user, and slides carry no EXIF data.
   Tile requests reveal the map area, nothing else.
+- Speech is recognised locally, by a model pinned to one revision; no audio leaves the
+  computer.
 
 The Keychain does not protect against other programs or agents running as the same
 macOS user; a separate account does.
