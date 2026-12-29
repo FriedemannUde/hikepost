@@ -61,6 +61,7 @@ from hikepost.pipeline.review import (
     speech_model_directory,
     write_review,
 )
+from hikepost.pipeline.watch import watch_account
 from hikepost.platforms.instagram import (
     INSIGHTS_KEYCHAIN_ACCOUNT,
     InstagramClient,
@@ -94,7 +95,7 @@ auth_app = typer.Typer(no_args_is_help=True, help="Store and check credentials."
 media_app = typer.Typer(no_args_is_help=True, help="Stage media on Backblaze B2.")
 instagram_app = typer.Typer(
     no_args_is_help=True,
-    help="Publish approved posts to Instagram, read insights and find inspiration.",
+    help="Publish approved posts to Instagram, read insights, find and watch other reels.",
 )
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
 youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
@@ -442,6 +443,42 @@ def instagram_inspiration(
     )
 
 
+@instagram_app.command("watch")
+def instagram_watch(
+    username: Annotated[str, typer.Argument(help="A professional account, e.g. '@name'.")],
+    reels: Annotated[int, typer.Option("--reels", min=1, max=10, help="Reels to look at.")] = 3,
+    json_output: JsonOption = False,
+) -> None:
+    """Turn the most viewed among an account's 50 latest posts into review folders below
+    artifacts/inspiration/@<account>/, with their numbers in reels.json."""
+    _announce_speech_model()
+    try:
+        credentials = load_instagram_credentials(INSIGHTS_KEYCHAIN_ACCOUNT)
+        if credentials is None:
+            _fail("No insights token; run `hikepost auth instagram-insights`", json_output)
+        with InstagramClient(credentials.access_token) as client:
+            path, watched = watch_account(
+                client, credentials, username, reels, Path.cwd(), datetime.now(UTC)
+            )
+    except (InstagramError, SecretStoreError, VideoError) as error:
+        _fail(str(error), json_output)
+    if json_output:
+        typer.echo(watched.model_dump_json())
+        return
+    typer.echo(
+        f"@{watched.username}: {watched.followers} followers, usually {watched.usual_views:.0f} "
+        f"views per reel. Numbers in {_display_path(path)}."
+    )
+    for reel in watched.reels:
+        if reel.folder:
+            likes = "hidden" if reel.likes is None else reel.likes
+            folder = _display_path(path.parent / reel.folder)
+            typer.echo(f"  {reel.views:>12} views, {likes} likes  {folder}")
+    without_video = sum(1 for reel in watched.reels if reel.folder is None)
+    if without_video:
+        typer.echo(f"  {without_video} more viewed reels come without a video.")
+
+
 @instagram_app.command("publish")
 def instagram_publish(
     title: HikeArgument, confirm: ConfirmOption = False, json_output: JsonOption = False
@@ -683,8 +720,7 @@ def reel_check(
     """Write artifacts/reviews/<video>/ for the reel-reviewer agent: frames with time stamps and
     heard words, cuts, overlays that miss a cut, black gaps, loudness, caption and
     artifacts/reel-criteria.md."""
-    if not model_is_loaded(speech_model_directory()):
-        typer.echo("Downloading the speech model once, about 480 MB.", err=True)
+    _announce_speech_model()
     try:
         review = write_review(
             video,
@@ -714,6 +750,11 @@ def reel_check(
     for row, words in sorted(review.heard.items()):
         typer.echo(f"  {row * ROW_SECONDS:3} s  {words}")
     typer.echo("Correct sound.txt, add the song and sounds that matter, and run again.")
+
+
+def _announce_speech_model() -> None:
+    if not model_is_loaded(speech_model_directory()):
+        typer.echo("Downloading the speech model once, about 480 MB.", err=True)
 
 
 def _transition(title: str, target: PostState, json_output: bool) -> None:

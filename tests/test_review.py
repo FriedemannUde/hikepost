@@ -1,35 +1,13 @@
 """A wrong time stamp or lost word sends the reviewer after faults the reel does not have."""
 
-import subprocess
 from pathlib import Path
 
-import imageio_ffmpeg  # type: ignore[import-untyped]
 import numpy as np
 import pytest
 
 from hikepost.media import contact_sheet, cuts
 from hikepost.media.video import black_segments, read_frames
 from hikepost.pipeline.review import SOUND_FILE, ReviewError, parse_sound, write_review
-
-
-@pytest.fixture
-def reel(tmp_path: Path) -> Path:
-    """Red until 1.9 s, one black frame at 2.5 s, else blue; silent."""
-    path = tmp_path / "reel.mp4"
-    picture = (
-        "color=red:size=90x160:rate=30:duration=1.9[a];"
-        "color=blue:size=90x160:rate=30:duration=1.1,"
-        "drawbox=color=black:t=fill:enable='eq(n,18)'[b];[a][b]concat"
-    )
-    subprocess.run(
-        [
-            imageio_ffmpeg.get_ffmpeg_exe(),
-            *("-loglevel", "error", "-f", "lavfi", "-i", picture),
-            *("-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)),
-        ],
-        check=True,
-    )
-    return path
 
 
 def test_a_frame_shows_what_is_on_screen_at_its_time(reel: Path) -> None:
