@@ -96,3 +96,47 @@ than 9:16. TikTok documents no hashtag limit; the cap of five follows third-part
 reports.
 
 Sources: [photo upload/direct post](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post) and [content-sharing requirements](https://developers.tiktok.com/docs/en/content-sharing-guidelines).
+
+## YouTube
+
+`hikepost` reaches a channel through the YouTube Data API with Google's sign-in for
+desktop apps: the system browser, a redirect to a listener on `127.0.0.1`, PKCE and a
+state value. It requests `youtube.upload`, `youtube.readonly` and
+`yt-analytics.readonly`; none of them can edit or delete a video.
+
+Setup, signed in with the Google account that owns the channel: create a Google Cloud
+project and a desktop-app OAuth client on the [Personal mode
+page](https://console.cloud.google.com/auth/overview/personal), then enable the YouTube
+Data API v3 and the YouTube Analytics API in that project. Personal mode admits only
+the account that created the project and needs no app verification. An External app
+does not fit: in testing its access expires after seven days, and publishing it
+requires a homepage and a privacy policy.
+
+`hikepost auth youtube` prompts for the client ID and secret unless they are stored
+(`--new-client` replaces them), opens the browser, looks up the channel, and stores
+client and refresh token in the Keychain. Revoke the access in the Google account
+under "Third-party apps & services".
+
+`hikepost youtube upload` sends a finished reel with title and description as a private
+video; YouTube shows vertical videos of up to three minutes as Shorts. The author checks
+the text and YouTube's copyright result in YouTube Studio and publishes there. A title
+that the channel already has is refused, so a repeated run uploads nothing twice. The
+upload declares the video as not made for kids. The API cannot add a song from the
+Shorts library. A custom thumbnail (`--thumbnail`, or `hikepost youtube thumbnail` for an
+uploaded video) needs a channel verified by phone and is set once YouTube has processed
+the video. The API is free of charge and allows 100 uploads a day.
+
+`hikepost youtube insights` writes to `artifacts/youtube-insights.json` the subscriber
+count and, for every video, the current views, likes and comments from the Data API and
+the lifetime report of the Analytics API: engaged views, average watch time in seconds
+and percent, shares, subscribers gained and lost. YouTube counts a view when a Short
+starts and an engaged view when it plays past the first frame; watch time refers to
+engaged views. The API has no skip rate; YouTube Studio shows how many viewers stay.
+Reports lag the counters by days, so each carries its own view count; a video
+without a report is listed without analytics.
+
+Sources: [resumable upload](https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol),
+[quota](https://developers.google.com/youtube/v3/determine_quota_cost),
+[OAuth for desktop apps](https://developers.google.com/youtube/v3/guides/auth/installed-apps),
+[Analytics metrics](https://developers.google.com/youtube/analytics/metrics)
+and [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).

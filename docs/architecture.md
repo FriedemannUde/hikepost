@@ -22,9 +22,9 @@ src/hikepost/
   pipeline/     create, apply, render, publish, export, insights, inspiration, reel media,
                 reel review
   media/        images, video, colour look, beats, cuts, speech, contact sheets, route map
-  platforms/    Instagram client
+  platforms/    Instagram and YouTube clients
   hosting/      Backblaze B2 staging
-  auth/         Keychain access
+  auth/         Keychain access, Google sign-in
   storage/      post bundle on disk
 ```
 
