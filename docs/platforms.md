@@ -126,7 +126,17 @@ Shorts library. A custom thumbnail (`--thumbnail`, or `hikepost youtube thumbnai
 uploaded video) needs a channel verified by phone and is set once YouTube has processed
 the video. The API is free of charge and allows 100 uploads a day.
 
+`hikepost youtube insights` writes to `artifacts/youtube-insights.json` the subscriber
+count and, for every video, the current views, likes and comments from the Data API and
+the lifetime report of the Analytics API: engaged views, average watch time in seconds
+and percent, shares, subscribers gained and lost. YouTube counts a view when a Short
+starts and an engaged view when it plays past the first frame; watch time refers to
+engaged views. The API has no skip rate; YouTube Studio shows how many viewers stay.
+Reports lag the counters by days, so each carries its own view count; a video
+without a report is listed without analytics.
+
 Sources: [resumable upload](https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol),
 [quota](https://developers.google.com/youtube/v3/determine_quota_cost),
-[OAuth for desktop apps](https://developers.google.com/youtube/v3/guides/auth/installed-apps)
+[OAuth for desktop apps](https://developers.google.com/youtube/v3/guides/auth/installed-apps),
+[Analytics metrics](https://developers.google.com/youtube/analytics/metrics)
 and [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).

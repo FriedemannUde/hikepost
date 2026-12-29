@@ -62,14 +62,15 @@ def test_video_that_is_not_private_is_reported(video: Path) -> None:
 
 
 def test_titles_of_all_pages_are_read() -> None:
+    def item(title: str) -> dict[str, object]:
+        return {"snippet": {"title": title}, "contentDetails": {"videoId": title}}
+
     def answer(request: httpx.Request) -> httpx.Response:
         if "pageToken" in request.url.params:
-            return httpx.Response(200, json={"items": [{"snippet": {"title": "old"}}]})
-        return httpx.Response(
-            200, json={"items": [{"snippet": {"title": "new"}}], "nextPageToken": "2"}
-        )
+            return httpx.Response(200, json={"items": [item("old")]})
+        return httpx.Response(200, json={"items": [item("new")], "nextPageToken": "2"})
 
-    channel = Channel(id="c", handle="@c", uploads_playlist="u")
+    channel = Channel(id="c", handle="@c", uploads_playlist="u", subscribers=0)
     with httpx.Client(transport=httpx.MockTransport(answer)) as http:
         assert fetch_upload_titles(channel, "token", http) == {"new", "old"}
 

@@ -42,7 +42,7 @@ from hikepost.pipeline.create import SourceFolderError, create_post
 from hikepost.pipeline.creative import apply_proposal, load_proposal, prepare_creative_brief
 from hikepost.pipeline.export import ExportError, export_tiktok
 from hikepost.pipeline.hikes import create_hike, list_hikes, write_notes
-from hikepost.pipeline.insights import fetch_insights, save_insights
+from hikepost.pipeline.insights import fetch_insights, fetch_youtube_insights, save_insights
 from hikepost.pipeline.inspiration import (
     InspirationError,
     find_inspiration,
@@ -62,6 +62,7 @@ from hikepost.platforms.instagram import load_credentials as load_instagram_cred
 from hikepost.platforms.instagram import save_credentials as save_instagram_credentials
 from hikepost.platforms.youtube import (
     SCOPES,
+    Channel,
     YouTubeCredentials,
     YouTubeError,
     check_thumbnail,
@@ -87,7 +88,7 @@ instagram_app = typer.Typer(
     help="Publish approved posts to Instagram, read insights and find inspiration.",
 )
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
-youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube.")
+youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
 reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels.")
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
@@ -509,14 +510,8 @@ def youtube_upload(
         check_upload(video, title, description)
         if thumbnail:
             check_thumbnail(thumbnail)
-        client, credentials = load_client(), load_youtube_credentials()
-        if client is None or credentials is None:
-            _fail("No YouTube access; run `hikepost auth youtube`", json_output)
         with httpx.Client(timeout=30.0) as http:
-            access_token = fetch_access_token(client, credentials.refresh_token, http)
-            channel = fetch_channel(access_token, http)
-            if channel.id != credentials.channel_id:
-                raise YouTubeError("YouTube returned a different channel")
+            access_token, channel = _youtube_access(http, json_output)
             if title in fetch_upload_titles(channel, access_token, http):
                 _fail(f"{channel.handle} already has a video titled: {title}", json_output)
             if not confirm:
@@ -553,15 +548,48 @@ def youtube_thumbnail(
         check_thumbnail(image)
         if not confirm:
             _fail(f"Would set {image.name} on {video_id}; rerun with --confirm", json_output)
-        client, credentials = load_client(), load_youtube_credentials()
-        if client is None or credentials is None:
-            _fail("No YouTube access; run `hikepost auth youtube`", json_output)
         with httpx.Client(timeout=30.0) as http:
-            access_token = fetch_access_token(client, credentials.refresh_token, http)
+            access_token, _ = _youtube_access(http, json_output)
             set_thumbnail(video_id, image, access_token, http)
     except (GoogleAuthError, YouTubeError, SecretStoreError) as error:
         _fail(str(error), json_output)
     _echo({"id": video_id}, f"Thumbnail set on {video_id}.", json_output)
+
+
+@youtube_app.command("insights")
+def youtube_insights(json_output: JsonOption = False) -> None:
+    """Read subscribers, current counters and lifetime analytics of all videos into
+    artifacts/youtube-insights.json."""
+    try:
+        with httpx.Client(timeout=30.0) as http:
+            access_token, channel = _youtube_access(http, json_output)
+            snapshot = fetch_youtube_insights(channel, access_token, http)
+    except (GoogleAuthError, YouTubeError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    path = save_insights(snapshot, Path.cwd())
+    missing = sum(1 for video in snapshot.videos if video.analytics is None)
+    _echo(
+        {
+            "path": _display_path(path),
+            "subscribers": str(snapshot.subscribers),
+            "videos": str(len(snapshot.videos)),
+            "without": str(missing),
+        },
+        f"{snapshot.subscribers} subscribers. Read {len(snapshot.videos)} videos "
+        f"({missing} without analytics) into {_display_path(path)}.",
+        json_output,
+    )
+
+
+def _youtube_access(http: httpx.Client, json_output: bool) -> tuple[str, Channel]:
+    client, credentials = load_client(), load_youtube_credentials()
+    if client is None or credentials is None:
+        _fail("No YouTube access; run `hikepost auth youtube`", json_output)
+    access_token = fetch_access_token(client, credentials.refresh_token, http)
+    channel = fetch_channel(access_token, http)
+    if channel.id != credentials.channel_id:
+        raise YouTubeError("YouTube returned a different channel")
+    return access_token, channel
 
 
 @reel_app.command("media")
