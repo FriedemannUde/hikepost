@@ -3,11 +3,12 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from types import TracebackType
 from typing import Any
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from hikepost.auth.keychain import load_secret, store_secret
 
@@ -26,8 +27,15 @@ MEDIA_PAGE_SIZE = "50"
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9._]{1,30}")
 DISCOVERY_FIELDS = (
     "username,followers_count,media.limit(50)"
-    "{media_product_type,timestamp,permalink,caption,view_count,like_count,comments_count}"
+    "{media_product_type,timestamp,permalink,caption,media_url,"
+    "view_count,like_count,comments_count}"
 )
+PERMALINK_PATTERN = re.compile(
+    r"https://www\.instagram\.com/(?:[\w.]+/)?(?:reel|p|tv)/([A-Za-z0-9_-]+)/?"
+)
+# Hosts of Meta's media links, which expire and work without a token.
+MEDIA_HOSTS = (".cdninstagram.com", ".fbcdn.net")
+MAX_DOWNLOAD_BYTES = 200_000_000
 # Personal, age-gated, renamed and unknown accounts are all reported as an invalid user.
 UNKNOWN_ACCOUNT_ERROR_CODE = 110
 # Meta reports media it keeps no insights for (some older posts) as an invalid parameter.
@@ -139,10 +147,19 @@ class PublicMedia(_Response):
     timestamp: datetime
     permalink: str | None = None
     caption: str = ""
+    # A signed link, never shown. Meta leaves it out for licensed music and where the owner
+    # has turned downloads off.
+    media_url: str | None = Field(default=None, repr=False)
     # Only reels carry views; owners can hide likes.
     view_count: int | None = None
     like_count: int | None = None
     comments_count: int | None = None
+
+    @property
+    def shortcode(self) -> str | None:
+        """The post's name in its link, safe as a file name."""
+        link = PERMALINK_PATTERN.fullmatch(self.permalink or "")
+        return link.group(1) if link else None
 
 
 class _PublicMediaList(_Response):
@@ -484,6 +501,34 @@ class InstagramClient:
         message = str(error.get("message", "no details")).replace(self._token, "[token]")
         message = URL_PATTERN.sub("[url]", message)
         return f"code {code}, {message[:MAX_ERROR_MESSAGE_LENGTH]}"
+
+
+def download_media(
+    url: str, destination: Path, transport: httpx.BaseTransport | None = None
+) -> None:
+    """Save the file behind a media link of Meta. Sends no token and follows no redirect."""
+    try:
+        link = httpx.URL(url)
+    except httpx.InvalidURL:
+        raise InstagramError("Media link is not a valid URL") from None
+    if link.scheme != "https" or not link.host.endswith(MEDIA_HOSTS):
+        raise InstagramError("Media link points outside Meta's media hosts")
+    size = 0
+    try:
+        with (
+            httpx.Client(timeout=30.0, follow_redirects=False, transport=transport) as http,
+            http.stream("GET", link) as response,
+            destination.open("wb") as file,
+        ):
+            if response.status_code != 200:
+                raise InstagramError(f"Media download failed ({response.status_code})")
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > MAX_DOWNLOAD_BYTES:
+                    raise InstagramError("Media file is too large")
+                file.write(chunk)
+    except httpx.HTTPError:
+        raise InstagramError("Media download failed") from None
 
 
 def _error_object(response: httpx.Response) -> dict[str, Any] | None:

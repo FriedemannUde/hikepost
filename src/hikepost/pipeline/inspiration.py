@@ -113,7 +113,7 @@ def find_inspiration(
         unmeasured=[
             account.username
             for account in shown
-            if len(_settled_reels(account, now)) <= MIN_BASELINE_REELS
+            if len(settled_reels(account, now)) <= MIN_BASELINE_REELS
         ],
         unavailable=[
             name for name, account in zip(usernames, accounts, strict=True) if account is None
@@ -125,7 +125,7 @@ def account_outliers(account: PublicAccount, now: datetime, days: int) -> list[O
     """The account's outliers of the `days` before the settling time, strongest first, so that
     runs `days` apart cover every reel once."""
     oldest = now - SETTLED_AFTER - timedelta(days=days)
-    settled = _settled_reels(account, now)
+    settled = settled_reels(account, now)
     outliers = []
     for reel, views in settled:
         others = [(other, count) for other, count in settled if other is not reel]
@@ -149,7 +149,8 @@ def account_outliers(account: PublicAccount, now: datetime, days: int) -> list[O
     return _strongest_first(outliers)
 
 
-def _settled_reels(account: PublicAccount, now: datetime) -> list[tuple[PublicMedia, int]]:
+def settled_reels(account: PublicAccount, now: datetime) -> list[tuple[PublicMedia, int]]:
+    """Reels old enough to compare, with their views."""
     return [
         (reel, reel.view_count)
         for reel in account.media.data

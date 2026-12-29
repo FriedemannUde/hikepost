@@ -45,6 +45,7 @@ uv run hikepost media test --confirm
 uv run hikepost instagram publish "Höllental" [--confirm]
 uv run hikepost instagram insights                  # all posts into artifacts/
 uv run hikepost instagram inspiration [--days 7]       # other accounts' outlier reels
+uv run hikepost instagram watch @account [--reels 3]   # its strongest reels as review folders
 uv run hikepost tiktok export "Höllental"
 uv run hikepost reel media "Höllental" "3 IMG_1234.MOV"  # graded clips for Edits
 uv run hikepost reel beats ~/Movies/export.mp4         # frames to cut on

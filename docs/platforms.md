@@ -69,6 +69,15 @@ wait for the next run; run weekly, the default window covers each reel once. Met
 shows no personal or age-gated accounts and offers no search for accounts; hashtag
 search needs app review and returns no views.
 
+`hikepost instagram watch <account>` shows how such reels work: it turns the most
+viewed ones among the account's 50 latest posts into review folders (see [the reel
+workflow](reel-workflow.md)) below `artifacts/inspiration/@<account>/`. Views and likes
+go to `reels.json` next to the folders, so a reviewer judges a reel without knowing
+them. Meta leaves the video out for licensed music and where the owner has turned
+downloads off; such reels are listed without a folder. Media links are signed: they are
+never shown, fetched only from Meta's own hosts and without the token. The video is
+deleted once its folder is written.
+
 Sources:
 [media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/),
 [account insights](https://developers.facebook.com/documentation/instagram-platform/api-reference/instagram-user/insights),
