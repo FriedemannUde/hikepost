@@ -64,9 +64,14 @@ from hikepost.platforms.youtube import (
     SCOPES,
     YouTubeCredentials,
     YouTubeError,
+    check_thumbnail,
+    check_upload,
     fetch_channel,
+    fetch_upload_titles,
     load_client,
     save_client,
+    set_thumbnail,
+    upload_private_video,
 )
 from hikepost.platforms.youtube import load_credentials as load_youtube_credentials
 from hikepost.platforms.youtube import save_credentials as save_youtube_credentials
@@ -82,6 +87,7 @@ instagram_app = typer.Typer(
     help="Publish approved posts to Instagram, read insights and find inspiration.",
 )
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
+youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube.")
 reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels.")
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
@@ -89,6 +95,7 @@ app.add_typer(auth_app, name="auth")
 app.add_typer(media_app, name="media")
 app.add_typer(instagram_app, name="instagram")
 app.add_typer(tiktok_app, name="tiktok")
+app.add_typer(youtube_app, name="youtube")
 app.add_typer(reel_app, name="reel")
 
 HikeArgument = Annotated[str, typer.Argument(help="Hike title, e.g. 'Höllental'.")]
@@ -483,6 +490,78 @@ def tiktok_export(title: HikeArgument, json_output: JsonOption = False) -> None:
         "and add music and the location."
     )
     subprocess.run(["open", str(export.folder)], check=False)
+
+
+@youtube_app.command("upload")
+def youtube_upload(
+    video: Annotated[Path, typer.Argument(help="Finished reel, MP4 or MOV.")],
+    title: Annotated[str, typer.Option("--title", help="Title of the video.")],
+    thumbnail: Annotated[
+        Path | None, typer.Option("--thumbnail", help="Cover, JPEG or PNG in 9:16.")
+    ] = None,
+    confirm: ConfirmOption = False,
+    json_output: JsonOption = False,
+) -> None:
+    """Upload a reel as a private video; its description is read from stdin."""
+    description = sys.stdin.read().strip()
+    title = title.strip()
+    try:
+        check_upload(video, title, description)
+        if thumbnail:
+            check_thumbnail(thumbnail)
+        client, credentials = load_client(), load_youtube_credentials()
+        if client is None or credentials is None:
+            _fail("No YouTube access; run `hikepost auth youtube`", json_output)
+        with httpx.Client(timeout=30.0) as http:
+            access_token = fetch_access_token(client, credentials.refresh_token, http)
+            channel = fetch_channel(access_token, http)
+            if channel.id != credentials.channel_id:
+                raise YouTubeError("YouTube returned a different channel")
+            if title in fetch_upload_titles(channel, access_token, http):
+                _fail(f"{channel.handle} already has a video titled: {title}", json_output)
+            if not confirm:
+                megabytes = video.stat().st_size / 1e6
+                typer.echo(
+                    f"Would upload {video.name} ({megabytes:.1f} MB) as private to "
+                    f"{channel.handle}:\n\n{title}\n\n{description}\n\n"
+                    f"Thumbnail: {thumbnail.name if thumbnail else 'chosen by YouTube'}\n",
+                    err=json_output,
+                )
+                _fail("Nothing uploaded; rerun with --confirm", json_output)
+            video_id = upload_private_video(video, title, description, access_token, http)
+            url = f"https://studio.youtube.com/video/{video_id}/edit"
+            typer.echo(f"Uploaded as private: {url}", err=json_output)
+            if thumbnail:
+                set_thumbnail(video_id, thumbnail, access_token, http)
+    except (GoogleAuthError, YouTubeError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    if json_output:
+        typer.echo(json.dumps({"id": video_id, "url": url}))
+    elif thumbnail:
+        typer.echo("Thumbnail set.")
+
+
+@youtube_app.command("thumbnail")
+def youtube_thumbnail(
+    video_id: Annotated[str, typer.Argument(help="ID of a video on the channel.")],
+    image: Annotated[Path, typer.Argument(help="Cover, JPEG or PNG in 9:16.")],
+    confirm: ConfirmOption = False,
+    json_output: JsonOption = False,
+) -> None:
+    """Replace the thumbnail of an uploaded video."""
+    try:
+        check_thumbnail(image)
+        if not confirm:
+            _fail(f"Would set {image.name} on {video_id}; rerun with --confirm", json_output)
+        client, credentials = load_client(), load_youtube_credentials()
+        if client is None or credentials is None:
+            _fail("No YouTube access; run `hikepost auth youtube`", json_output)
+        with httpx.Client(timeout=30.0) as http:
+            access_token = fetch_access_token(client, credentials.refresh_token, http)
+            set_thumbnail(video_id, image, access_token, http)
+    except (GoogleAuthError, YouTubeError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    _echo({"id": video_id}, f"Thumbnail set on {video_id}.", json_output)
 
 
 @reel_app.command("media")

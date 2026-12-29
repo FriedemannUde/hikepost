@@ -38,4 +38,4 @@ a black outro and encoded.
 ## Plans
 
 - Read-only statistics from Instagram and TikTok.
-- Upload reels to YouTube Shorts as private videos and read their statistics.
+- Read-only statistics from YouTube.

@@ -117,5 +117,16 @@ requires a homepage and a privacy policy.
 client and refresh token in the Keychain. Revoke the access in the Google account
 under "Third-party apps & services".
 
-Sources: [OAuth for desktop apps](https://developers.google.com/youtube/v3/guides/auth/installed-apps)
+`hikepost youtube upload` sends a finished reel with title and description as a private
+video; YouTube shows vertical videos of up to three minutes as Shorts. The author checks
+the text and YouTube's copyright result in YouTube Studio and publishes there. A title
+that the channel already has is refused, so a repeated run uploads nothing twice. The
+upload declares the video as not made for kids. The API cannot add a song from the
+Shorts library. A custom thumbnail (`--thumbnail`, or `hikepost youtube thumbnail` for an
+uploaded video) needs a channel verified by phone and is set once YouTube has processed
+the video. The API is free of charge and allows 100 uploads a day.
+
+Sources: [resumable upload](https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol),
+[quota](https://developers.google.com/youtube/v3/determine_quota_cost),
+[OAuth for desktop apps](https://developers.google.com/youtube/v3/guides/auth/installed-apps)
 and [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).
