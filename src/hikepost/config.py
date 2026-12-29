@@ -66,5 +66,5 @@ def edits_media_directory(hike_name: str) -> Path:
     return Path.home() / "Movies" / "hikepost" / hike_name
 
 
-def tile_cache_directory() -> Path:
-    return Path.home() / "Library" / "Caches" / "hikepost" / "tiles"
+def cache_directory(name: str) -> Path:
+    return Path.home() / "Library" / "Caches" / "hikepost" / name

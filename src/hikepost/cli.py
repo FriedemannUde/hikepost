@@ -35,7 +35,9 @@ from hikepost.hosting.b2 import (
     save_credentials,
 )
 from hikepost.media.beats import SAMPLE_RATE, analyse_beats, cut_frame
+from hikepost.media.contact_sheet import ROW_SECONDS
 from hikepost.media.look import DEFAULT_LOOK_STRENGTH, MAX_LOOK_STRENGTH
+from hikepost.media.speech import model_is_loaded
 from hikepost.media.tiles import TileFetchError
 from hikepost.media.video import VideoError, read_audio
 from hikepost.pipeline.create import SourceFolderError, create_post
@@ -52,6 +54,13 @@ from hikepost.pipeline.inspiration import (
 from hikepost.pipeline.publish import PublishError, publish_post, slide_files
 from hikepost.pipeline.reel import ReelMediaError, grade_reel_media
 from hikepost.pipeline.render import render_post
+from hikepost.pipeline.review import (
+    ReviewError,
+    load_criteria,
+    review_directory,
+    speech_model_directory,
+    write_review,
+)
 from hikepost.platforms.instagram import (
     INSIGHTS_KEYCHAIN_ACCOUNT,
     InstagramClient,
@@ -89,7 +98,7 @@ instagram_app = typer.Typer(
 )
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
 youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
-reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels.")
+reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels, check them.")
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
 app.add_typer(auth_app, name="auth")
@@ -657,6 +666,54 @@ def reel_beats(
             f"{row['seconds']:8.3f} s  frame {row['frame']:5d}  cut {row['cut_seconds']:8.3f} s"
             f"  {bar:3}  strength {row['strength']}"
         )
+
+
+@reel_app.command("check")
+def reel_check(
+    video: Annotated[Path, typer.Argument(help="The finished reel, exported with its music.")],
+    caption: Annotated[
+        Path | None, typer.Option("--caption", help="Text file with the caption.")
+    ] = None,
+    sound: Annotated[
+        Path | None,
+        typer.Option("--sound", help="Corrected sound.txt of an export that sounds the same."),
+    ] = None,
+    json_output: JsonOption = False,
+) -> None:
+    """Write artifacts/reviews/<video>/ for the reel-reviewer agent: frames with time stamps and
+    heard words, cuts, overlays that miss a cut, black gaps, loudness, caption and
+    artifacts/reel-criteria.md."""
+    if not model_is_loaded(speech_model_directory()):
+        typer.echo("Downloading the speech model once, about 480 MB.", err=True)
+    try:
+        review = write_review(
+            video,
+            review_directory(Path.cwd(), video),
+            caption=caption.read_text(encoding="utf-8") if caption else None,
+            criteria=load_criteria(Path.cwd()),
+            sound=sound.read_text(encoding="utf-8") if sound else None,
+        )
+    except (ReviewError, VideoError, OSError) as error:
+        _fail(str(error), json_output)
+    if json_output:
+        result = {
+            "folder": _display_path(review.folder),
+            "facts": review.facts.model_dump(),
+            "heard": {row * ROW_SECONDS: words for row, words in review.heard.items()},
+        }
+        typer.echo(json.dumps(result, ensure_ascii=False))
+        return
+    facts = review.facts
+    typer.echo(f"Review folder: {_display_path(review.folder)}")
+    typer.echo(f"{facts.seconds} s, cuts at {', '.join(map(str, facts.cuts)) or 'none'}")
+    if facts.late_overlays:
+        late = ", ".join(map(str, facts.late_overlays))
+        typer.echo(f"Appears just after a cut: {late} s. Start it on the cut or clearly later.")
+    if facts.black:
+        typer.echo(f"Black from {', '.join(f'{start} to {end} s' for start, end in facts.black)}")
+    for row, words in sorted(review.heard.items()):
+        typer.echo(f"  {row * ROW_SECONDS:3} s  {words}")
+    typer.echo("Correct sound.txt, add the song and sounds that matter, and run again.")
 
 
 def _transition(title: str, target: PostState, json_output: bool) -> None:

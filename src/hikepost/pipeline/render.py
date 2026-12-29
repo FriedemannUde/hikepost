@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
-from hikepost.config import REVIEW_PAGE_FILE, tile_cache_directory
+from hikepost.config import REVIEW_PAGE_FILE, cache_directory
 from hikepost.domain.models import PostPackage, RouteSource, Slide, SourceAsset
 from hikepost.media.fonts import font
 from hikepost.media.look import apply_look, look_key, write_cube
@@ -103,7 +103,7 @@ def slide_canvas(post: PostPackage, post_directory: Path, slide: Slide) -> Image
             route_track(post.route, post_directory),
             slide.overlay_text or post.title,
             CANVAS_SIZE,
-            tile_cache_directory(),
+            cache_directory("tiles"),
         )
     asset = next(asset for asset in post.assets if asset.asset_id == slide.asset_id)
     if asset.is_video:

@@ -52,6 +52,7 @@ uv run hikepost youtube thumbnail VIDEO_ID cover.jpg [--confirm]
 uv run hikepost youtube insights                    # all videos into artifacts/
 uv run hikepost reel media "Höllental" "3 IMG_1234.MOV"  # graded clips for Edits
 uv run hikepost reel beats ~/Movies/export.mp4         # frames to cut on
+uv run hikepost reel check ~/Movies/export.mp4         # folder for the reviewing agent
 ```
 
 In Claude Code, ask for a new post in plain language; it follows

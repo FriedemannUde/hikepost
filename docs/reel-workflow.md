@@ -56,6 +56,9 @@ A picture that changes after the sound is noticed sooner than one that changes b
 it (ITU-R BT.1359: about 45 ms against 125 ms), so rounding to the nearest frame can
 already be heard.
 
+A text or card starts on the cut or on a beat of its own. A few frames after a cut it
+looks like a slip.
+
 Edits' `beatMarkers` gives beats and downbeats in timeline seconds. They are often
 wrong, so ask the person whether they sit on the music; hand-placed markers
 (`addBeatMarker`) take precedence. Edits cannot analyse licensed music itself
@@ -76,3 +79,53 @@ music from an export:
    starts are where the harmony changes most often, which a pickup in the melody does
    not move.
 3. Cut on the listed frames, then delete the export.
+
+## 4. Review the reel
+
+Whoever builds a reel knows the joke and cannot see it fresh. So a second agent,
+[`reel-reviewer`](../.claude/agents/reel-reviewer.md), looks at the finished reel before
+the person does. It starts without the conversation and never learns the idea.
+
+```text
+export ─► review folder ─► review ─► weigh ─► watch and post
+builder        code       reviewer  builder       person
+   ▲                                   │
+   └───────── fix, at most twice ──────┘
+```
+
+1. Export the reel with its music as in [step 3](#3-find-the-beats).
+2. Make the review folder:
+
+   ```text
+   hikepost reel check "<export.mp4>" [--caption "<file>"] [--sound "<sound.txt>"] [--json]
+   ```
+
+   It writes to `artifacts/reviews/<export>/`: frames with time stamps and the words heard,
+   cuts, overlays that come just after one, black gaps and loudness, the caption, and as
+   `criteria.md` the channel's own criteria from `artifacts/reel-criteria.md`. Everything
+   runs on this Mac; the first run downloads the speech model, about 480 MB.
+3. Correct `sound.txt` in the folder and run the command again. Speech recognition mishears
+   songs and misses sounds, so add the song and the sounds that matter. Write what is
+   heard, not what it is for. For a later export with the same sound, pass the corrected
+   file as `--sound`.
+4. Start `reel-reviewer` with the path of the folder and nothing else.
+5. Compare its retelling with the idea, then weigh every no, every `null` and every
+   proposed change:
+
+   | The objection | What to do |
+   |---|---|
+   | Viewers would stumble there too | Fix it and have the new export reviewed. |
+   | The reviewer lacked something viewers have: voice, melody, movement, a known song or trend | Set it aside and name what was missing. |
+   | It questions a deliberate choice | Leave it to the person. |
+
+   "It is meant differently" is no reason to set an objection aside: viewers do not know
+   that either. The reviewer cannot hear the beat, so check that a fix leaves everything
+   that sits on one in place.
+6. Check the claims it lists against their sources.
+7. Hand over the reel with the retelling, what was fixed, and what was set aside and why.
+   If viewers would still miss the idea after two rounds, propose to drop it.
+
+The review tells whether a reel is understood and where it is flawed. It does not predict
+reach: on posted reels, strong and weak ones get the same answers. So it never holds a
+reel back, and only `hikepost instagram insights`, read two days after posting, tells
+what works.
