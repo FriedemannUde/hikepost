@@ -7,9 +7,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn
 
+import httpx
 import typer
 
 from hikepost.ai.contracts import InvalidCreativeProposalError
+from hikepost.auth.google import GoogleAuthError, OAuthClient, fetch_access_token, sign_in
 from hikepost.auth.keychain import SecretStoreError
 from hikepost.config import (
     HikePaths,
@@ -58,6 +60,16 @@ from hikepost.platforms.instagram import (
 )
 from hikepost.platforms.instagram import load_credentials as load_instagram_credentials
 from hikepost.platforms.instagram import save_credentials as save_instagram_credentials
+from hikepost.platforms.youtube import (
+    SCOPES,
+    YouTubeCredentials,
+    YouTubeError,
+    fetch_channel,
+    load_client,
+    save_client,
+)
+from hikepost.platforms.youtube import load_credentials as load_youtube_credentials
+from hikepost.platforms.youtube import save_credentials as save_youtube_credentials
 from hikepost.storage.posts import PostAlreadyExistsError, PostNotFoundError, PostRepository
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -268,6 +280,39 @@ def auth_instagram_insights() -> None:
     typer.echo(f"Stored Instagram insights token for @{username} in the macOS Keychain.")
 
 
+@auth_app.command("youtube")
+def auth_youtube(
+    new_client: Annotated[
+        bool, typer.Option("--new-client", help="Enter another Google OAuth client.")
+    ] = False,
+) -> None:
+    """Sign in to a YouTube channel in the browser, verify access, and store it."""
+    try:
+        client = None if new_client else load_client()
+        if client is None:
+            client = OAuthClient(
+                client_id=typer.prompt("Google OAuth client ID").strip(),
+                client_secret=typer.prompt("Google OAuth client secret", hide_input=True).strip(),
+            )
+        with httpx.Client(timeout=30.0) as http:
+            refresh_token = sign_in(client, SCOPES, http, _open_sign_in)
+            channel = fetch_channel(fetch_access_token(client, refresh_token, http), http)
+        save_client(client)
+        save_youtube_credentials(
+            YouTubeCredentials(
+                refresh_token=refresh_token, channel_id=channel.id, handle=channel.handle
+            )
+        )
+    except (GoogleAuthError, YouTubeError, SecretStoreError) as error:
+        _fail(str(error), json_output=False)
+    typer.echo(f"Stored YouTube access for {channel.handle} in the macOS Keychain.")
+
+
+def _open_sign_in(url: str) -> None:
+    typer.echo(f"Sign in to Google in the browser. If none opens, visit:\n{url}")
+    webbrowser.open(url)
+
+
 @auth_app.command("status")
 def auth_status(json_output: JsonOption = False) -> None:
     """Show which credentials are stored, without contacting any service."""
@@ -275,7 +320,8 @@ def auth_status(json_output: JsonOption = False) -> None:
         b2_configured = load_credentials() is not None
         instagram = load_instagram_credentials()
         insights = load_instagram_credentials(INSIGHTS_KEYCHAIN_ACCOUNT)
-    except (MediaHostError, InstagramError, SecretStoreError) as error:
+        youtube = load_youtube_credentials()
+    except (MediaHostError, InstagramError, YouTubeError, SecretStoreError) as error:
         _fail(str(error), json_output)
     b2_text = "configured" if b2_configured else "missing (run `hikepost auth b2`)"
     instagram_text = (
@@ -284,13 +330,16 @@ def auth_status(json_output: JsonOption = False) -> None:
     insights_text = (
         f"@{insights.username}" if insights else "missing (run `hikepost auth instagram-insights`)"
     )
+    youtube_text = youtube.handle if youtube else "missing (run `hikepost auth youtube`)"
     _echo(
         {
             "b2": "configured" if b2_configured else "missing",
             "instagram": instagram.username if instagram else "missing",
             "instagram_insights": insights.username if insights else "missing",
+            "youtube": youtube.handle if youtube else "missing",
         },
-        f"B2: {b2_text}\nInstagram: {instagram_text}\nInstagram insights: {insights_text}",
+        f"B2: {b2_text}\nInstagram: {instagram_text}\nInstagram insights: {insights_text}\n"
+        f"YouTube: {youtube_text}",
         json_output,
     )
 

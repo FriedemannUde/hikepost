@@ -96,3 +96,26 @@ than 9:16. TikTok documents no hashtag limit; the cap of five follows third-part
 reports.
 
 Sources: [photo upload/direct post](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post) and [content-sharing requirements](https://developers.tiktok.com/docs/en/content-sharing-guidelines).
+
+## YouTube
+
+`hikepost` reaches a channel through the YouTube Data API with Google's sign-in for
+desktop apps: the system browser, a redirect to a listener on `127.0.0.1`, PKCE and a
+state value. It requests `youtube.upload`, `youtube.readonly` and
+`yt-analytics.readonly`; none of them can edit or delete a video.
+
+Setup, signed in with the Google account that owns the channel: create a Google Cloud
+project and a desktop-app OAuth client on the [Personal mode
+page](https://console.cloud.google.com/auth/overview/personal), then enable the YouTube
+Data API v3 and the YouTube Analytics API in that project. Personal mode admits only
+the account that created the project and needs no app verification. An External app
+does not fit: in testing its access expires after seven days, and publishing it
+requires a homepage and a privacy policy.
+
+`hikepost auth youtube` prompts for the client ID and secret unless they are stored
+(`--new-client` replaces them), opens the browser, looks up the channel, and stores
+client and refresh token in the Keychain. Revoke the access in the Google account
+under "Third-party apps & services".
+
+Sources: [OAuth for desktop apps](https://developers.google.com/youtube/v3/guides/auth/installed-apps)
+and [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).
