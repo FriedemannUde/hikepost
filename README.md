@@ -40,6 +40,7 @@ uv run hikepost post approve "Höllental"
 uv run hikepost auth b2                             # once, in your own terminal
 uv run hikepost auth instagram                      # once, in your own terminal
 uv run hikepost auth instagram-insights             # once, in your own terminal
+uv run hikepost auth youtube                        # once, in your own terminal
 uv run hikepost auth status
 uv run hikepost media test --confirm
 uv run hikepost instagram publish "Höllental" [--confirm]
