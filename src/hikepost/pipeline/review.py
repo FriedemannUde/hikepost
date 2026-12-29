@@ -33,6 +33,7 @@ class ReviewError(Exception):
 class ReelFacts(StrictModel):
     seconds: float
     cuts: list[float]
+    late_overlays: list[float]
     # Start and end of black passages; usually a gap between clips.
     black: list[tuple[float, float]]
     loudness_db_every_half_second: list[float]
@@ -81,9 +82,12 @@ def write_review(
     sheets = contact_sheet.contact_sheets(
         read_frames(video, contact_sheet.FRAME_RATE, contact_sheet.FRAME_SIZE), heard
     )
+    frames = read_frames(video, cuts.FRAME_RATE, cuts.FRAME_SIZE)
+    found_cuts = cuts.find_cuts(frames)
     facts = ReelFacts(
         seconds=round(details.duration_seconds, 2),
-        cuts=cuts.find_cuts(read_frames(video, cuts.FRAME_RATE, cuts.FRAME_SIZE)),
+        cuts=found_cuts,
+        late_overlays=cuts.find_late_overlays(frames, found_cuts),
         black=black_segments(video, MIN_BLACK_SECONDS),
         loudness_db_every_half_second=_loudness(audio),
     )

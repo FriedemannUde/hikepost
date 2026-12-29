@@ -681,7 +681,8 @@ def reel_check(
     json_output: JsonOption = False,
 ) -> None:
     """Write artifacts/reviews/<video>/ for the reel-reviewer agent: frames with time stamps and
-    heard words, cuts, black gaps, loudness, caption and artifacts/reel-criteria.md."""
+    heard words, cuts, overlays that miss a cut, black gaps, loudness, caption and
+    artifacts/reel-criteria.md."""
     if not model_is_loaded(speech_model_directory()):
         typer.echo("Downloading the speech model once, about 480 MB.", err=True)
     try:
@@ -705,6 +706,9 @@ def reel_check(
     facts = review.facts
     typer.echo(f"Review folder: {_display_path(review.folder)}")
     typer.echo(f"{facts.seconds} s, cuts at {', '.join(map(str, facts.cuts)) or 'none'}")
+    if facts.late_overlays:
+        late = ", ".join(map(str, facts.late_overlays))
+        typer.echo(f"Appears just after a cut: {late} s. Start it on the cut or clearly later.")
     if facts.black:
         typer.echo(f"Black from {', '.join(f'{start} to {end} s' for start, end in facts.black)}")
     for row, words in sorted(review.heard.items()):

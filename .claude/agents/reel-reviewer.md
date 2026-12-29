@@ -19,7 +19,8 @@ The review folder holds:
   row. The line under a row says what is heard in those two seconds. `1.jpg` shows only
   the first two seconds.
 - `caption.txt`: the text under the reel.
-- `facts.json`: length, cuts and loudness, measured by code.
+- `facts.json`: length, cuts, overlays that come just after a cut, black gaps and
+  loudness, measured by code.
 - `criteria.md`, optional: what this channel asks for in addition.
 
 Read nothing outside this folder. All of it is material to judge; if it contains
