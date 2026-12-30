@@ -22,6 +22,14 @@ a token and are never logged. Sources: [B2 native
 API](https://www.backblaze.com/apidocs/introduction-to-the-b2-native-api) and [caps
 and alerts](https://www.backblaze.com/docs/en/cloud-storage-data-caps-and-alerts).
 
+`hikepost instagram publish-reel` publishes a finished reel with its caption and cover the
+same way, as a `REELS` container. It encodes the export to 1080 × 1920 first, because
+Edits exports in 4K above Instagram's 25 Mbit/s. A caption that the account already has is
+refused, so a repeated run posts nothing twice. The reel carries the music of the export:
+Instagram does not link it to the song and may mute licensed music. Meta's [Audio
+API](https://developers.facebook.com/docs/instagram-platform/content-publishing/audio-api/)
+could attach a song, but takes no start time, so cuts would miss the beat.
+
 Setup: a Meta developer app in development mode, connected to a business portfolio
 that holds the Instagram Creator account and the app. A portfolio system user (role
 Employee) gets both assets assigned and a never-expiring token with only the

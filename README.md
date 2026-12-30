@@ -44,6 +44,7 @@ uv run hikepost auth youtube                        # once, in your own terminal
 uv run hikepost auth status
 uv run hikepost media test --confirm
 uv run hikepost instagram publish "Höllental" [--confirm]
+uv run hikepost instagram publish-reel reel.mp4 [--cover cover.jpg] [--confirm] < caption.txt
 uv run hikepost instagram insights                  # all posts into artifacts/
 uv run hikepost instagram inspiration [--days 7]       # other accounts' outlier reels
 uv run hikepost instagram watch @account [--reels 3]   # its strongest reels as review folders

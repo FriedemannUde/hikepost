@@ -51,7 +51,13 @@ from hikepost.pipeline.inspiration import (
     load_accounts,
     save_report,
 )
-from hikepost.pipeline.publish import PublishError, publish_post, slide_files
+from hikepost.pipeline.publish import (
+    PublishError,
+    check_reel_upload,
+    publish_post,
+    publish_reel,
+    slide_files,
+)
 from hikepost.pipeline.reel import ReelMediaError, grade_reel_media
 from hikepost.pipeline.render import render_post
 from hikepost.pipeline.review import (
@@ -95,7 +101,7 @@ auth_app = typer.Typer(no_args_is_help=True, help="Store and check credentials."
 media_app = typer.Typer(no_args_is_help=True, help="Stage media on Backblaze B2.")
 instagram_app = typer.Typer(
     no_args_is_help=True,
-    help="Publish approved posts to Instagram, read insights, find and watch other reels.",
+    help="Publish approved posts and reels to Instagram, read insights, watch other reels.",
 )
 tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
 youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
@@ -511,6 +517,48 @@ def instagram_publish(
         {"state": published.state, "permalink": link or ""},
         f"Published to @{instagram.username}: {link or 'link unavailable, check Instagram'}\n"
         "Next: add music and the location in the Instagram app (edit post); the API sets neither.",
+        json_output,
+    )
+
+
+@instagram_app.command("publish-reel")
+def instagram_publish_reel(
+    video: Annotated[Path, typer.Argument(help="Finished reel in 9:16, with its sound.")],
+    cover: Annotated[
+        Path | None, typer.Option("--cover", help="Cover, JPEG; without it the first frame.")
+    ] = None,
+    confirm: ConfirmOption = False,
+    json_output: JsonOption = False,
+) -> None:
+    """Publish a reel; its caption is read from stdin. Goes live immediately; without --confirm
+    only checks."""
+    caption = sys.stdin.read().strip()
+    try:
+        instagram = load_instagram_credentials()
+        b2 = load_credentials()
+        if instagram is None or b2 is None:
+            _fail("Credentials missing; see `hikepost auth status`", json_output)
+        with B2Client(b2) as host, InstagramClient(instagram.access_token) as client:
+            if not confirm:
+                check_reel_upload(video, cover, caption, client, instagram)
+                typer.echo(
+                    f"Would publish {video.name} to @{instagram.username}, visible immediately, "
+                    f"cover: {cover.name if cover else 'first frame'}\n\n{caption}\n",
+                    err=json_output,
+                )
+                _fail("Nothing published; rerun with --confirm", json_output)
+            link = publish_reel(video, cover, caption, host, client, instagram)
+    except (
+        PublishError,
+        InstagramError,
+        MediaHostError,
+        SecretStoreError,
+        VideoError,
+    ) as error:
+        _fail(str(error), json_output)
+    _echo(
+        {"permalink": link or ""},
+        f"Published to @{instagram.username}: {link or 'link unavailable, check Instagram'}",
         json_output,
     )
 

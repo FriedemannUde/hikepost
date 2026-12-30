@@ -433,6 +433,19 @@ class InstagramClient:
             {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption},
         )
 
+    def create_reel(self, user_id: str, video_url: str, cover_url: str | None, caption: str) -> str:
+        """Create the container of a reel; nothing is public until `publish` is called."""
+        _require_user_id(user_id)
+        fields = {
+            "media_type": "REELS",
+            "video_url": video_url,
+            "caption": caption,
+            "share_to_feed": "true",
+        }
+        if cover_url:
+            fields["cover_url"] = cover_url
+        return self._post(f"/{user_id}/media", fields)
+
     def container_status(self, container_id: str) -> str:
         _require_numeric_id(container_id)
         return self._get(

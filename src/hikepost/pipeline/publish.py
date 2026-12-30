@@ -1,9 +1,12 @@
+import re
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 from hikepost.config import MAX_CAROUSEL_SLIDES, MIN_CAROUSEL_SLIDES
 from hikepost.domain.models import PostPackage, PostState, Publication, transition_post
 from hikepost.hosting.b2 import B2Client, MediaHostError
+from hikepost.media.video import check_reel, encode_reel
 from hikepost.pipeline.render import slide_file_name
 from hikepost.platforms.instagram import (
     CarouselItem,
@@ -12,6 +15,11 @@ from hikepost.platforms.instagram import (
     InstagramError,
 )
 from hikepost.storage.posts import PostRepository
+
+MAX_CAPTION_LENGTH = 2200
+MAX_HASHTAGS = 30
+HASHTAG_PATTERN = re.compile(r"#\w+")
+COVER_SUFFIXES = frozenset({".jpg", ".jpeg"})
 
 
 class PublishError(Exception):
@@ -82,6 +90,57 @@ def publish_post(
             raise
         # Only the staging cleanup failed; the bucket lifecycle rule removes leftovers.
     return published
+
+
+def check_reel_upload(
+    video: Path,
+    cover: Path | None,
+    caption: str,
+    instagram: InstagramClient,
+    credentials: InstagramCredentials,
+) -> None:
+    """Everything that can fail before a reel is encoded and uploaded."""
+    if not video.is_file():
+        raise PublishError(f"No such file: {video.name}")
+    if cover and (not cover.is_file() or cover.suffix.lower() not in COVER_SUFFIXES):
+        raise PublishError(f"The cover must be a JPEG file: {cover.name}")
+    if not 0 < len(caption) <= MAX_CAPTION_LENGTH:
+        raise PublishError(f"The caption needs 1 to {MAX_CAPTION_LENGTH} characters")
+    if len(HASHTAG_PATTERN.findall(caption)) > MAX_HASHTAGS:
+        raise PublishError(f"Instagram takes at most {MAX_HASHTAGS} hashtags")
+    check_reel(video)
+    # Also stops a rerun after a publish whose response was lost.
+    posted = {" ".join(media.caption.split()) for media in instagram.media(credentials.user_id)}
+    if " ".join(caption.split()) in posted:
+        raise PublishError(f"@{credentials.username} already has a post with this caption")
+
+
+def publish_reel(
+    video: Path,
+    cover: Path | None,
+    caption: str,
+    media_host: B2Client,
+    instagram: InstagramClient,
+    credentials: InstagramCredentials,
+) -> str | None:
+    """Make a reel public and return its link. This cannot be undone here."""
+    check_reel_upload(video, cover, caption, instagram, credentials)
+    media_id: str | None = None
+    with tempfile.TemporaryDirectory() as directory:
+        encoded = Path(directory) / "reel.mp4"
+        encode_reel(video, encoded)
+        try:
+            with media_host.staged([encoded, *([cover] if cover else [])]) as links:
+                container_id = instagram.create_reel(
+                    credentials.user_id, links[0], links[1] if cover else None, caption
+                )
+                instagram.wait_until_ready(container_id)
+                media_id = instagram.publish(credentials.user_id, container_id)
+        except MediaHostError:
+            if media_id is None:
+                raise
+            # Only the staging cleanup failed; the bucket lifecycle rule removes leftovers.
+    return _permalink(instagram, media_id)
 
 
 def _permalink(instagram: InstagramClient, media_id: str) -> str | None:

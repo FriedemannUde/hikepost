@@ -35,6 +35,27 @@ H264_OUTPUT = (
     "-movflags",
     "+faststart",
 )
+# Reels: Instagram takes at most 25 Mbit/s and 1920 pixels in width.
+REEL_SIZE = (1080, 1920)
+MAX_REEL_SECONDS = 900.0
+H264_REEL = (
+    "-c:v",
+    "libx264",
+    "-profile:v",
+    "high",
+    "-preset",
+    "medium",
+    "-crf",
+    "17",
+    "-maxrate",
+    "20M",
+    "-bufsize",
+    "20M",
+    "-map_metadata",
+    "-1",
+    "-movflags",
+    "+faststart",
+)
 # Source clips for a video editor: visually lossless, without the slide upload's bitrate cap.
 H264_MASTER = (
     "-c:v",
@@ -142,6 +163,42 @@ def normalize_video(source: Path, destination: Path, size: tuple[int, int], fit:
     )
     destination.chmod(0o600)
     return duration
+
+
+def check_reel(source: Path) -> None:
+    """Reject what Instagram would refuse or show with bars or wrong colours."""
+    details = inspect_video(source)
+    if not MIN_DURATION_SECONDS <= details.duration_seconds <= MAX_REEL_SECONDS:
+        raise VideoError(f"A reel lasts 3 s to 15 min: {source.name}")
+    width, height = REEL_SIZE
+    if abs(details.width / details.height - width / height) > 0.01:
+        raise VideoError(f"A reel needs 9:16: {source.name}")
+    if details.hdr:
+        raise VideoError(f"Export the reel in SDR: {source.name}")
+
+
+def encode_reel(source: Path, destination: Path) -> None:
+    """Bring an editor's export within Instagram's limits; length and frame rate stay."""
+    width, height = REEL_SIZE
+    _run(
+        [
+            "-i",
+            str(source),
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            "-vf",
+            f"scale={width}:{height}:flags=lanczos:out_range=tv,format=yuv420p,setsar=1",
+            *H264_REEL,
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            str(destination),
+        ]
+    )
+    destination.chmod(0o600)
 
 
 def grade_video(
