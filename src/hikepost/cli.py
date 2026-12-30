@@ -583,6 +583,12 @@ def tiktok_upload(
             help="Local time to go live; without it the post stays a draft in Buffer.",
         ),
     ] = None,
+    cover_at: Annotated[
+        float | None,
+        typer.Option(
+            "--cover-at", help="Second of the video to show as cover; without it the first frame."
+        ),
+    ] = None,
     confirm: ConfirmOption = False,
     json_output: JsonOption = False,
 ) -> None:
@@ -591,7 +597,7 @@ def tiktok_upload(
     due_at = at.astimezone() if at else None
     plan = f"to go live at {due_at:%Y-%m-%d %H:%M}" if due_at else "as a draft"
     try:
-        tiktok.check_upload(video, caption, due_at)
+        tiktok.check_upload(video, caption, due_at, cover_at)
         with httpx.Client(timeout=30.0) as http:
             api_key, channel = _tiktok_access(http, json_output)
             if caption in tiktok.fetch_post_texts(channel, api_key, http):
@@ -603,13 +609,15 @@ def tiktok_upload(
                 megabytes = video.stat().st_size / 1e6
                 typer.echo(
                     f"Would hand {video.name} ({megabytes:.1f} MB) to Buffer {plan} for "
-                    f"@{channel.username}:\n\n{caption}\n",
+                    f"@{channel.username}, cover at {cover_at or 0:.1f} s:\n\n{caption}\n",
                     err=json_output,
                 )
                 _fail("Nothing uploaded; rerun with --confirm", json_output)
             video_id = tiktok.upload_video(video, channel, api_key, http)
-            post_id = tiktok.create_post(channel, video_id, caption, due_at, api_key, http)
-    except (tiktok.TikTokError, SecretStoreError) as error:
+            post_id = tiktok.create_post(
+                channel, video_id, caption, due_at, api_key, http, cover_at
+            )
+    except (tiktok.TikTokError, SecretStoreError, VideoError) as error:
         _fail(str(error), json_output)
     _echo(
         {"id": post_id, "live_at": due_at.isoformat() if due_at else ""},

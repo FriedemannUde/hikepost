@@ -87,6 +87,19 @@ def test_post_goes_live_at_the_given_time() -> None:
     assert (post["mode"], post["dueAt"]) == ("customScheduled", "2100-01-01T17:00:00.000Z")
 
 
+def test_cover_is_the_frame_at_the_given_second() -> None:
+    buffer = Buffer()
+    with buffer.http() as http:
+        tiktok.create_post(CHANNEL, "v", "Text", LATER, "key", http, 19.25)
+    (post,) = buffer.posts()
+    assert post["assets"] == [{"video": {"id": "v", "metadata": {"thumbnailOffset": 19250}}}]
+
+
+def test_cover_outside_the_video_is_refused(reel: Path) -> None:
+    with pytest.raises(TikTokError, match="cover"):
+        tiktok.check_upload(reel, "Text", LATER, 3.5)
+
+
 def test_refused_post_is_an_error() -> None:
     buffer = Buffer()
     buffer.created = {"message": "Limit reached for key"}

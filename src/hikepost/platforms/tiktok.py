@@ -9,6 +9,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from hikepost.auth.keychain import load_secret, store_secret
+from hikepost.media.video import inspect_video
 
 # TikTok's own API is closed to tools for one's own account, Buffer's is not.
 API_URL = "https://api.buffer.com"
@@ -209,7 +210,9 @@ def fetch_post_texts(channel: Channel, api_key: str, http: httpx.Client) -> set[
         variables["after"] = page.pageInfo.endCursor
 
 
-def check_upload(video: Path, caption: str, due_at: datetime | None) -> None:
+def check_upload(
+    video: Path, caption: str, due_at: datetime | None, cover_at: float | None = None
+) -> None:
     """Reject what TikTok would refuse, and a time in the past, before anything is sent."""
     if not video.is_file() or video.suffix.lower() not in VIDEO_SUFFIXES:
         raise TikTokError(f"Not an MP4 or MOV file: {video.name}")
@@ -219,6 +222,10 @@ def check_upload(video: Path, caption: str, due_at: datetime | None) -> None:
         raise TikTokError(f"TikTok takes at most {MAX_HASHTAGS} hashtags")
     if due_at and due_at <= datetime.now(UTC):
         raise TikTokError("The time to go live has passed")
+    if cover_at is not None:
+        duration = inspect_video(video).duration_seconds
+        if not 0 <= cover_at < duration:
+            raise TikTokError(f"The cover must lie within the video's {duration:.1f} s")
 
 
 def upload_video(video: Path, channel: Channel, api_key: str, http: httpx.Client) -> str:
@@ -273,12 +280,19 @@ def create_post(
     due_at: datetime | None,
     api_key: str,
     http: httpx.Client,
+    cover_at: float | None = None,
 ) -> str:
-    """Have Buffer post the video at a time; without one it stays a draft in Buffer."""
+    """Have Buffer post the video at a time; without one it stays a draft in Buffer.
+
+    `cover_at` is the second of the video whose frame becomes the cover, else the first frame.
+    """
+    asset: dict[str, Any] = {"id": video_id}
+    if cover_at is not None:
+        asset["metadata"] = {"thumbnailOffset": round(cover_at * 1000)}
     post: dict[str, Any] = {
         "channelId": channel.id,
         "text": caption,
-        "assets": [{"video": {"id": video_id}}],
+        "assets": [{"video": asset}],
         "schedulingType": "automatic",
     }
     if due_at:
