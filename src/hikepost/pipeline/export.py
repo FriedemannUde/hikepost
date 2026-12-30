@@ -1,4 +1,3 @@
-import re
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -11,12 +10,11 @@ from hikepost.domain.models import PostPackage, PostState, Slide, SourceAsset, S
 from hikepost.media.look import DEFAULT_LOOK_STRENGTH, MAX_LOOK_STRENGTH
 from hikepost.pipeline.create import slide_role
 from hikepost.pipeline.render import save_slide, slide_canvas
+from hikepost.platforms.tiktok import HASHTAG_PATTERN, MAX_HASHTAGS
 from hikepost.storage.posts import CAPTION_FILE, PostRepository
 
 TIKTOK_DIRECTORY = "tiktok"
-TIKTOK_MAX_HASHTAGS = 5
 MAX_PLAN_BYTES = 50_000
-HASHTAG_PATTERN = re.compile(r"(?<!\S)#\w+")
 
 
 class ExportError(Exception):
@@ -128,7 +126,7 @@ def _photo_slides(post: PostPackage) -> list[Slide]:
 
 def _tiktok_caption(caption: str) -> str:
     """Keep only the first hashtags; TikTok rejects more."""
-    surplus = list(HASHTAG_PATTERN.finditer(caption))[TIKTOK_MAX_HASHTAGS:]
+    surplus = list(HASHTAG_PATTERN.finditer(caption))[MAX_HASHTAGS:]
     for match in reversed(surplus):
         caption = caption[: match.start()].rstrip(" ") + caption[match.end() :]
     return caption.rstrip()

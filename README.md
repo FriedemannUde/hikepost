@@ -19,7 +19,7 @@ Four of nine slides from a [published post](https://www.instagram.com/p/DgzX1yAl
    carousel, including a route map with elevation profile drawn from the GPX track.
 4. You check the facts and approve; nothing is posted unreviewed. Publishing to
    Instagram needs an approved post and `--confirm`; TikTok gets a folder to upload
-   by hand.
+   by hand. Reels go to TikTok and YouTube with a command of their own.
 
 The [concept](docs/concept.md) says what it does and why, the
 [architecture](docs/architecture.md) how it is built, and
@@ -40,6 +40,7 @@ uv run hikepost post approve "Höllental"
 uv run hikepost auth b2                             # once, in your own terminal
 uv run hikepost auth instagram                      # once, in your own terminal
 uv run hikepost auth instagram-insights             # once, in your own terminal
+uv run hikepost auth tiktok                         # once, in your own terminal
 uv run hikepost auth youtube                        # once, in your own terminal
 uv run hikepost auth status
 uv run hikepost media test --confirm
@@ -48,6 +49,7 @@ uv run hikepost instagram insights                  # all posts into artifacts/
 uv run hikepost instagram inspiration [--days 7]       # other accounts' outlier reels
 uv run hikepost instagram watch @account [--reels 3]   # its strongest reels as review folders
 uv run hikepost tiktok export "Höllental"
+uv run hikepost tiktok upload reel.mp4 [--at "2027-01-31 18:00"] [--cover-at 19] [--confirm] < caption.txt
 uv run hikepost youtube upload reel.mp4 --title "Titel" [--thumbnail cover.jpg] [--confirm] < description.txt
 uv run hikepost youtube thumbnail VIDEO_ID cover.jpg [--confirm]
 uv run hikepost youtube insights                    # all videos into artifacts/
