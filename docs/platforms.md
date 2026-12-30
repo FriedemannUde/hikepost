@@ -88,23 +88,36 @@ Sources: [Meta Instagram content-publishing guide](https://developers.facebook.c
 
 ## TikTok
 
-TikTok posts are uploaded by hand: `hikepost tiktok export` writes the photos and
-caption locally and calls no API.
+Reels reach TikTok through [Buffer](https://buffer.com), a scheduling service that TikTok
+lets publish and whose own API is open to every customer. TikTok's Content Posting API
+does not suit this tool: its guidelines reject tools that only serve accounts the
+developer manages, and an unaudited app posts privately only.
 
-The Content Posting API would offer drafts (`MEDIA_UPLOAD`) and Direct Post, but
-does not suit this tool:
+Setup: create a Buffer account and connect the TikTok account there. The free plan is
+enough; it holds ten scheduled posts per channel. In Buffer's settings under "API", create
+a personal key with the permissions `account:read`, `posts:read`, `posts:write` and
+`assets:write`. `hikepost auth tiktok` prompts for the key, looks up the TikTok channel,
+and stores the key in the Keychain. Keys expire after a year at the latest; delete one in
+Buffer to cut access.
 
-- Its guidelines reject tools that only serve accounts the developer manages;
-  unaudited Direct Post is private-only, and for drafts the rule is undocumented.
-- Photos are `PULL_FROM_URL` from a verified domain or prefix, which the private B2
-  bucket's token links are unlikely to satisfy.
+`hikepost tiktok upload` hands a finished reel with its caption to Buffer. With `--at`,
+Buffer posts it at that time; without, it stays a draft that the author publishes in
+Buffer. A caption that a draft, scheduled or sent post already has is refused, so a
+repeated run posts nothing twice. So is a paused or disconnected channel, whose posts
+would wait unnoticed. TikTok turns the hashtags, at most five, into links. The reel
+carries its own sound, since the API cannot add a song from TikTok's library, and its first
+frame is the cover; choosing another one needs a paid plan.
 
-A photo post takes up to 35 JPEG/WebP images and no videos, so the export uses
-stills. The slides stay 4:5, which fits between the app's controls and crops less
-than 9:16. TikTok documents no hashtag limit; the cap of five follows third-party
-reports.
+Carousels are uploaded by hand: `hikepost tiktok export` writes the photos and caption
+locally and calls no API. A photo post takes up to 35 JPEG/WebP images and no videos, so
+the export uses stills, and its music is added in the app. The slides stay 4:5, which fits
+between the app's controls and crops less than 9:16.
 
-Sources: [photo upload/direct post](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post) and [content-sharing requirements](https://developers.tiktok.com/docs/en/content-sharing-guidelines).
+Sources: [content-sharing requirements](https://developers.tiktok.com/docs/en/content-sharing-guidelines),
+[photo post](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post),
+[Buffer and TikTok](https://support.buffer.com/articles/using-tiktok-with-buffer-oGEroY9Of2),
+[Buffer posts](https://developers.buffer.com/guides/posts-and-scheduling.html) and
+[Buffer uploads](https://developers.buffer.com/guides/hosting-media.html).
 
 ## YouTube
 

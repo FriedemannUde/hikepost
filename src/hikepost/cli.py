@@ -62,6 +62,7 @@ from hikepost.pipeline.review import (
     write_review,
 )
 from hikepost.pipeline.watch import watch_account
+from hikepost.platforms import tiktok
 from hikepost.platforms.instagram import (
     INSIGHTS_KEYCHAIN_ACCOUNT,
     InstagramClient,
@@ -97,7 +98,9 @@ instagram_app = typer.Typer(
     no_args_is_help=True,
     help="Publish approved posts to Instagram, read insights, find and watch other reels.",
 )
-tiktok_app = typer.Typer(no_args_is_help=True, help="Export approved posts for TikTok.")
+tiktok_app = typer.Typer(
+    no_args_is_help=True, help="Upload reels and export approved posts for TikTok."
+)
 youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
 reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels, check them.")
 app.add_typer(hike_app, name="hike")
@@ -298,6 +301,23 @@ def auth_instagram_insights() -> None:
     typer.echo(f"Stored Instagram insights token for @{username} in the macOS Keychain.")
 
 
+@auth_app.command("tiktok")
+def auth_tiktok() -> None:
+    """Prompt for a Buffer API key, look up its TikTok channel, and store it."""
+    api_key = typer.prompt("Buffer API key", hide_input=True).strip()
+    try:
+        with httpx.Client(timeout=30.0) as http:
+            channel = tiktok.fetch_channel(api_key, http)
+        tiktok.save_credentials(
+            tiktok.TikTokCredentials(
+                api_key=api_key, channel_id=channel.id, username=channel.username
+            )
+        )
+    except (tiktok.TikTokError, SecretStoreError) as error:
+        _fail(str(error), json_output=False)
+    typer.echo(f"Stored the Buffer key for TikTok's @{channel.username} in the macOS Keychain.")
+
+
 @auth_app.command("youtube")
 def auth_youtube(
     new_client: Annotated[
@@ -338,8 +358,15 @@ def auth_status(json_output: JsonOption = False) -> None:
         b2_configured = load_credentials() is not None
         instagram = load_instagram_credentials()
         insights = load_instagram_credentials(INSIGHTS_KEYCHAIN_ACCOUNT)
+        tiktok_credentials = tiktok.load_credentials()
         youtube = load_youtube_credentials()
-    except (MediaHostError, InstagramError, YouTubeError, SecretStoreError) as error:
+    except (
+        MediaHostError,
+        InstagramError,
+        tiktok.TikTokError,
+        YouTubeError,
+        SecretStoreError,
+    ) as error:
         _fail(str(error), json_output)
     b2_text = "configured" if b2_configured else "missing (run `hikepost auth b2`)"
     instagram_text = (
@@ -348,16 +375,22 @@ def auth_status(json_output: JsonOption = False) -> None:
     insights_text = (
         f"@{insights.username}" if insights else "missing (run `hikepost auth instagram-insights`)"
     )
+    tiktok_text = (
+        f"@{tiktok_credentials.username}"
+        if tiktok_credentials
+        else "missing (run `hikepost auth tiktok`)"
+    )
     youtube_text = youtube.handle if youtube else "missing (run `hikepost auth youtube`)"
     _echo(
         {
             "b2": "configured" if b2_configured else "missing",
             "instagram": instagram.username if instagram else "missing",
             "instagram_insights": insights.username if insights else "missing",
+            "tiktok": tiktok_credentials.username if tiktok_credentials else "missing",
             "youtube": youtube.handle if youtube else "missing",
         },
         f"B2: {b2_text}\nInstagram: {instagram_text}\nInstagram insights: {insights_text}\n"
-        f"YouTube: {youtube_text}",
+        f"TikTok: {tiktok_text}\nYouTube: {youtube_text}",
         json_output,
     )
 
@@ -537,6 +570,62 @@ def tiktok_export(title: HikeArgument, json_output: JsonOption = False) -> None:
         "and add music and the location."
     )
     subprocess.run(["open", str(export.folder)], check=False)
+
+
+@tiktok_app.command("upload")
+def tiktok_upload(
+    video: Annotated[Path, typer.Argument(help="Finished reel, MP4 or MOV.")],
+    at: Annotated[
+        datetime | None,
+        typer.Option(
+            "--at",
+            formats=["%Y-%m-%d %H:%M"],
+            help="Local time to go live; without it the post stays a draft in Buffer.",
+        ),
+    ] = None,
+    confirm: ConfirmOption = False,
+    json_output: JsonOption = False,
+) -> None:
+    """Hand a reel to Buffer, which posts it to TikTok; its caption is read from stdin."""
+    caption = sys.stdin.read().strip()
+    due_at = at.astimezone() if at else None
+    plan = f"to go live at {due_at:%Y-%m-%d %H:%M}" if due_at else "as a draft"
+    try:
+        tiktok.check_upload(video, caption, due_at)
+        with httpx.Client(timeout=30.0) as http:
+            api_key, channel = _tiktok_access(http, json_output)
+            if caption in tiktok.fetch_post_texts(channel, api_key, http):
+                _fail(
+                    f"Buffer already has a post for @{channel.username} with this caption",
+                    json_output,
+                )
+            if not confirm:
+                megabytes = video.stat().st_size / 1e6
+                typer.echo(
+                    f"Would hand {video.name} ({megabytes:.1f} MB) to Buffer {plan} for "
+                    f"@{channel.username}:\n\n{caption}\n",
+                    err=json_output,
+                )
+                _fail("Nothing uploaded; rerun with --confirm", json_output)
+            video_id = tiktok.upload_video(video, channel, api_key, http)
+            post_id = tiktok.create_post(channel, video_id, caption, due_at, api_key, http)
+    except (tiktok.TikTokError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    _echo(
+        {"id": post_id, "live_at": due_at.isoformat() if due_at else ""},
+        f"Handed to Buffer {plan} for @{channel.username}.",
+        json_output,
+    )
+
+
+def _tiktok_access(http: httpx.Client, json_output: bool) -> tuple[str, tiktok.Channel]:
+    credentials = tiktok.load_credentials()
+    if credentials is None:
+        _fail("No TikTok access; run `hikepost auth tiktok`", json_output)
+    channel = tiktok.fetch_channel(credentials.api_key, http)
+    if channel.id != credentials.channel_id:
+        raise tiktok.TikTokError("Buffer returned a different TikTok channel")
+    return credentials.api_key, channel
 
 
 @youtube_app.command("upload")
