@@ -119,9 +119,9 @@ When the user wants the approved or published post on TikTok:
 hikepost tiktok export "<title>"
 ```
 
-This writes `output/tiktok/`: the 4:5 slides as photos and a caption with at most
-five hashtags. Video slides become stills named `…-standbild.jpg`; a Komoot flyover
-is dropped when there is a GPX route slide.
+This writes `output/tiktok/`: the 4:5 slides as photos and the post's caption.
+Video slides become stills named `…-standbild.jpg`; a Komoot flyover is dropped when
+there is a GPX route slide.
 
 Look at every still. Report the stills with real photos that could replace them, and
 captions that refer to a video. To reorder, swap, or reframe, write

@@ -22,8 +22,6 @@ UPLOAD_PART_BYTES = 48 * 1024 * 1024
 UPLOAD_TIMEOUT = httpx.Timeout(60.0, read=600.0)
 VIDEO_SUFFIXES = frozenset({".mp4", ".mov"})
 MAX_CAPTION_UNITS = 2200
-MAX_HASHTAGS = 5
-HASHTAG_PATTERN = re.compile(r"(?<!\S)#\w+")
 KEYCHAIN_ACCOUNT = "tiktok"
 POSTS_PER_PAGE = 100
 # Without "error": a post that failed may be sent again.
@@ -218,8 +216,6 @@ def check_upload(
         raise TikTokError(f"Not an MP4 or MOV file: {video.name}")
     if not caption or len(caption.encode("utf-16-le")) // 2 > MAX_CAPTION_UNITS:
         raise TikTokError(f"The caption needs 1 to {MAX_CAPTION_UNITS} characters")
-    if len(HASHTAG_PATTERN.findall(caption)) > MAX_HASHTAGS:
-        raise TikTokError(f"TikTok takes at most {MAX_HASHTAGS} hashtags")
     if due_at and due_at <= datetime.now(UTC):
         raise TikTokError("The time to go live has passed")
     if cover_at is not None:

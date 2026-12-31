@@ -20,8 +20,9 @@ Absätze durch Leerzeilen trennen. Höchstens ein Emoji pro Abschnitt.
 
 ## Hashtags
 
-8–12 Hashtags, klein geschrieben, ohne Umlaut-Ersatz: Tour- und Ortsnamen, Region,
-allgemeine Wander-Tags (#wandern, #hiking, #bayern).
+5–10 Hashtags als Richtwert, keine feste Grenze. Klein geschrieben, ohne
+Umlaut-Ersatz: Tour- und Ortsnamen, Region, allgemeine Wander-Tags (#wandern,
+#hiking, #bayern).
 
 ## Karussell
 
