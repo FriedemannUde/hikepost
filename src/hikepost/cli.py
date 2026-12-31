@@ -580,9 +580,10 @@ def tiktok_upload(
         typer.Option(
             "--at",
             formats=["%Y-%m-%d %H:%M"],
-            help="Local time to go live; without it the post stays a draft in Buffer.",
+            help="Local time to go live; without it or --now the post stays a draft in Buffer.",
         ),
     ] = None,
+    now: Annotated[bool, typer.Option("--now", help="Go live at once and wait for it.")] = False,
     cover_at: Annotated[
         float | None,
         typer.Option(
@@ -595,12 +596,15 @@ def tiktok_upload(
     """Hand a reel to Buffer, which posts it to TikTok; its caption is read from stdin."""
     caption = sys.stdin.read().strip()
     due_at = at.astimezone() if at else None
-    plan = f"to go live at {due_at:%Y-%m-%d %H:%M}" if due_at else "as a draft"
+    if at and now:
+        _fail("Choose --at or --now", json_output)
+    plan = _tiktok_plan(due_at, now) or "as a draft"
     try:
         tiktok.check_upload(video, caption, due_at, cover_at)
         with httpx.Client(timeout=30.0) as http:
             api_key, channel = _tiktok_access(http, json_output)
-            if caption in tiktok.fetch_post_texts(channel, api_key, http):
+            posts = tiktok.fetch_posts(channel, api_key, http)
+            if caption in {post.text.strip() for post in posts}:
                 _fail(
                     f"Buffer already has a post for @{channel.username} with this caption",
                     json_output,
@@ -615,8 +619,11 @@ def tiktok_upload(
                 _fail("Nothing uploaded; rerun with --confirm", json_output)
             video_id = tiktok.upload_video(video, channel, api_key, http)
             post_id = tiktok.create_post(
-                channel, video_id, caption, due_at, api_key, http, cover_at
+                channel, video_id, caption, due_at, api_key, http, cover_at, now
             )
+            if now:
+                _echo_tiktok_live(post_id, api_key, http, json_output)
+                return
     except (tiktok.TikTokError, SecretStoreError, VideoError) as error:
         _fail(str(error), json_output)
     _echo(
@@ -624,6 +631,65 @@ def tiktok_upload(
         f"Handed to Buffer {plan} for @{channel.username}.",
         json_output,
     )
+
+
+@tiktok_app.command("update")
+def tiktok_update(
+    at: Annotated[
+        datetime | None,
+        typer.Option("--at", formats=["%Y-%m-%d %H:%M"], help="New local time to go live."),
+    ] = None,
+    now: Annotated[bool, typer.Option("--now", help="Go live at once and wait for it.")] = False,
+    cover_at: Annotated[
+        float | None, typer.Option("--cover-at", help="Second of the video to show as cover.")
+    ] = None,
+    confirm: ConfirmOption = False,
+    json_output: JsonOption = False,
+) -> None:
+    """Change time or cover of the scheduled reel whose caption is read from stdin."""
+    caption = sys.stdin.read().strip()
+    due_at = at.astimezone() if at else None
+    if at and now:
+        _fail("Choose --at or --now", json_output)
+    changes = [
+        _tiktok_plan(due_at, now),
+        f"with its cover at {cover_at:.1f} s" if cover_at is not None else "",
+    ]
+    plan = " ".join(change for change in changes if change)
+    if not plan:
+        _fail("Nothing to change; give --at, --now or --cover-at", json_output)
+    try:
+        with httpx.Client(timeout=30.0) as http:
+            api_key, channel = _tiktok_access(http, json_output)
+            post = tiktok.find_scheduled(tiktok.fetch_posts(channel, api_key, http), caption)
+            tiktok.check_update(post, due_at, cover_at)
+            if not confirm:
+                typer.echo(
+                    f"Would set the post for @{channel.username} {plan}:\n\n{caption}\n",
+                    err=json_output,
+                )
+                _fail("Nothing changed; rerun with --confirm", json_output)
+            tiktok.update_post(post, due_at, cover_at, now, api_key, http)
+            if now:
+                _echo_tiktok_live(post.id, api_key, http, json_output)
+                return
+    except (tiktok.TikTokError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    _echo({"id": post.id}, f"Set the post for @{channel.username} {plan}.", json_output)
+
+
+def _tiktok_plan(due_at: datetime | None, now: bool) -> str:
+    if now:
+        return "to go live now"
+    return f"to go live at {due_at:%Y-%m-%d %H:%M}" if due_at else ""
+
+
+def _echo_tiktok_live(post_id: str, api_key: str, http: httpx.Client, json_output: bool) -> None:
+    link = tiktok.wait_until_live(post_id, api_key, http)
+    text = "Buffer is still sending the post; look there, do not send it again."
+    if link is not None:
+        text = f"Live on TikTok: {link}"
+    _echo({"id": post_id, "link": link or ""}, text, json_output)
 
 
 def _tiktok_access(http: httpx.Client, json_output: bool) -> tuple[str, tiktok.Channel]:

@@ -101,12 +101,18 @@ and stores the key in the Keychain. Keys expire after a year at the latest; dele
 Buffer to cut access.
 
 `hikepost tiktok upload` hands a finished reel with its caption to Buffer. With `--at`,
-Buffer posts it at that time; without, it stays a draft that the author publishes in
-Buffer. A caption that a draft, scheduled or sent post already has is refused, so a
+Buffer posts it at that time, with `--now` at once; without either, it stays a draft that
+the author publishes in Buffer. A caption that a draft, scheduled or sent post already has is refused, so a
 repeated run posts nothing twice. So is a paused or disconnected channel, whose posts
 would wait unnoticed. TikTok turns the hashtags, at most five, into links. The reel
 carries its own sound, since the API cannot add a song from TikTok's library. Its cover is
 a frame of the video, the first one or the one at `--cover-at`; Buffer takes no image.
+
+`hikepost tiktok update` changes a scheduled post, found by its caption: `--at` moves it,
+`--now` posts it at once and `--cover-at` chooses another cover. The rest stays as it is. A
+post that is already on its way cannot be changed. With `--now`, both commands wait until
+TikTok has the post, usually one to two minutes, and show its link. If that takes longer,
+the post is still under way, and sending it again could post it twice.
 
 Carousels are uploaded by hand: `hikepost tiktok export` writes the photos and caption
 locally and calls no API. A photo post takes up to 35 JPEG/WebP images and no videos, so
