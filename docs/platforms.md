@@ -1,7 +1,26 @@
 # Platforms
 
 Each platform is reached through its official API with delegated authorization,
-never through a scripted browser, session cookies or scraped pages.
+never through a scripted browser, a login's cookies or scraped pages. The one exception
+is [a single video behind a link](#a-video-behind-a-link).
+
+## A video behind a link
+
+`hikepost reel watch "<link>"` turns one public Instagram reel or TikTok video into a review
+folder (see [the reel workflow](reel-workflow.md)) at `artifacts/inspiration/@<account>/<id>/`,
+with its numbers in `<id>.json` beside it. No official API does this: Business Discovery needs
+the account's name, reaches only its latest posts and withholds many videos, and TikTok has
+none for other people's videos.
+
+The command requests the page as a visitor without an account and reads the caption, the
+counts and the video's address from the JSON in it. It needs neither browser nor login, does
+not pose as a browser, and drops the part of the link that tells who shared it. One link
+means one page and one video: there is no search and no list. The video is deleted once its
+folder is written. Instagram shows visitors no views.
+
+The JSON is undocumented. When a site changes it, the command says that the page shows no
+video, and `platforms/shared_post.py` holds everything to adapt. Posts that need a login,
+photo posts and videos over three minutes are refused.
 
 ## Instagram
 
@@ -104,15 +123,24 @@ Buffer to cut access.
 Buffer posts it at that time, with `--now` at once; without either, it stays a draft that
 the author publishes in Buffer. A caption that a draft, scheduled or sent post already has is refused, so a
 repeated run posts nothing twice. So is a paused or disconnected channel, whose posts
-would wait unnoticed. TikTok turns the hashtags, at most five, into links. The reel
-carries its own sound, since the API cannot add a song from TikTok's library. Its cover is
-a frame of the video, the first one or the one at `--cover-at`; Buffer takes no image.
+would wait unnoticed. TikTok turns the hashtags into links. The reel carries
+its own sound, since the API cannot add a song from TikTok's library. Its cover is a frame
+of the video, the first one or the one at `--cover-at`; Buffer takes no image.
 
 `hikepost tiktok update` changes a scheduled post, found by its caption: `--at` moves it,
 `--now` posts it at once and `--cover-at` chooses another cover. The rest stays as it is. A
 post that is already on its way cannot be changed. With `--now`, both commands wait until
 TikTok has the post, usually one to two minutes, and show its link. If that takes longer,
 the post is still under way, and sending it again could post it twice.
+
+`hikepost tiktok insights` reads views, reach, reactions, comments, shares, the average
+time watched in seconds and the total in minutes of every sent post, including those
+uploaded in the TikTok app, and writes them with the video's length to
+`artifacts/tiktok-insights.json`. Buffer's free plan reaches back about 30 days, so the
+command keeps the posts already in that file; run it at least once a month. Buffer reads
+TikTok once a day and TikTok lags one to two days; a post not read since it went live is
+listed without metrics, and a metric TikTok has not reported yet is 0. Retention curve,
+traffic sources and audience exist only in TikTok Studio.
 
 Carousels are uploaded by hand: `hikepost tiktok export` writes the photos and caption
 locally and calls no API. A photo post takes up to 35 JPEG/WebP images and no videos, so
@@ -122,7 +150,8 @@ between the app's controls and crops less than 9:16.
 Sources: [content-sharing requirements](https://developers.tiktok.com/docs/en/content-sharing-guidelines),
 [photo post](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post),
 [Buffer and TikTok](https://support.buffer.com/articles/using-tiktok-with-buffer-oGEroY9Of2),
-[Buffer posts](https://developers.buffer.com/guides/posts-and-scheduling.html) and
+[Buffer posts](https://developers.buffer.com/guides/posts-and-scheduling.html),
+[Buffer post metrics](https://support.buffer.com/en-us/articles/understanding-sent-post-metrics-within-buffers-publish-dashboard-kppgBDLK6y) and
 [Buffer uploads](https://developers.buffer.com/guides/hosting-media.html).
 
 ## YouTube

@@ -23,8 +23,6 @@ UPLOAD_PART_BYTES = 48 * 1024 * 1024
 UPLOAD_TIMEOUT = httpx.Timeout(60.0, read=600.0)
 VIDEO_SUFFIXES = frozenset({".mp4", ".mov"})
 MAX_CAPTION_UNITS = 2200
-MAX_HASHTAGS = 5
-HASHTAG_PATTERN = re.compile(r"(?<!\S)#\w+")
 KEYCHAIN_ACCOUNT = "tiktok"
 POSTS_PER_PAGE = 100
 # Without "error": a post that failed may be sent again.
@@ -54,6 +52,20 @@ query ($first: Int, $after: String, $input: PostsInput!) {
 POST_QUERY = """
 query ($input: PostInput!) {
   post(input: $input) { status externalLink error { message } }
+}
+"""
+POST_METRICS_QUERY = """
+query ($first: Int, $after: String, $input: PostsInput!) {
+  posts(first: $first, after: $after, input: $input) {
+    edges {
+      node {
+        id text sentAt externalLink metricsUpdatedAt
+        metrics { type value }
+        assets { __typename ... on VideoAsset { video { durationMs } } }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
 }
 """
 CREATE_POST_MUTATION = """
@@ -90,6 +102,18 @@ class Channel:
     id: str
     organization_id: str
     username: str
+
+
+@dataclass(frozen=True, slots=True)
+class PostMetrics:
+    id: str
+    timestamp: datetime
+    permalink: str | None
+    caption: str
+    # None: a photo post.
+    duration_seconds: float | None
+    # None: Buffer has not read the post since it went live.
+    metrics: dict[str, int | float] | None
 
 
 class _Response(BaseModel):
@@ -136,8 +160,8 @@ class Post(_Response):
     assets: list[_PostAsset]
 
 
-class _PostEdge(_Response):
-    node: Post
+class _PostEdge[T: _Response](_Response):
+    node: T
 
 
 class _PageInfo(_Response):
@@ -145,13 +169,28 @@ class _PageInfo(_Response):
     endCursor: str | None = None
 
 
-class _PostPage(_Response):
-    edges: list[_PostEdge]
+class _PostPage[T: _Response](_Response):
+    edges: list[_PostEdge[T]]
     pageInfo: _PageInfo
 
 
-class _PostsData(_Response):
-    posts: _PostPage
+class _PostsData[T: _Response](_Response):
+    posts: _PostPage[T]
+
+
+class _Metric(_Response):
+    type: str
+    value: int | float
+
+
+class _MeasuredPost(_Response):
+    id: str
+    text: str
+    sentAt: datetime
+    externalLink: str | None = None
+    metricsUpdatedAt: datetime | None = None
+    metrics: list[_Metric] | None = None
+    assets: list[_PostAsset]
 
 
 class _CreatedPost(_Response):
@@ -240,17 +279,50 @@ def fetch_channel(api_key: str, http: httpx.Client) -> Channel:
 
 def fetch_posts(channel: Channel, api_key: str, http: httpx.Client) -> list[Post]:
     """The channel's drafts, scheduled and sent posts."""
-    posts: list[Post] = []
+    return _fetch_posts(POSTS_QUERY, EXISTING_POSTS, _PostsData[Post], channel, api_key, http)
+
+
+def fetch_post_metrics(channel: Channel, api_key: str, http: httpx.Client) -> list[PostMetrics]:
+    """Lifetime metrics of the sent posts Buffer knows, also of those uploaded in the app."""
+    posts = _fetch_posts(
+        POST_METRICS_QUERY, ("sent",), _PostsData[_MeasuredPost], channel, api_key, http
+    )
+    return [_post_metrics(post) for post in posts]
+
+
+def _post_metrics(post: _MeasuredPost) -> PostMetrics:
+    durations = [asset.video.durationMs for asset in post.assets if asset.video]
+    # Until its first daily reading, Buffer fills a new post with zeros and an earlier time.
+    is_read = post.metricsUpdatedAt is not None and post.metricsUpdatedAt > post.sentAt
+    return PostMetrics(
+        id=post.id,
+        timestamp=post.sentAt,
+        permalink=post.externalLink.partition("?")[0] if post.externalLink else None,
+        caption=post.text,
+        duration_seconds=durations[0] / 1000 if durations and durations[0] else None,
+        metrics={metric.type: metric.value for metric in post.metrics or []} if is_read else None,
+    )
+
+
+def _fetch_posts[T: _Response](
+    query: str,
+    status: tuple[str, ...],
+    model: type[_PostsData[T]],
+    channel: Channel,
+    api_key: str,
+    http: httpx.Client,
+) -> list[T]:
+    posts: list[T] = []
     variables: dict[str, Any] = {
         "first": POSTS_PER_PAGE,
         "after": None,
         "input": {
             "organizationId": channel.organization_id,
-            "filter": {"channelIds": [channel.id], "status": EXISTING_POSTS},
+            "filter": {"channelIds": [channel.id], "status": status},
         },
     }
     while True:
-        page = _query(POSTS_QUERY, variables, _PostsData, api_key, http).posts
+        page = _query(query, variables, model, api_key, http).posts
         posts += [edge.node for edge in page.edges]
         if not page.pageInfo.hasNextPage:
             return posts
@@ -265,8 +337,6 @@ def check_upload(
         raise TikTokError(f"Not an MP4 or MOV file: {video.name}")
     if not caption or len(caption.encode("utf-16-le")) // 2 > MAX_CAPTION_UNITS:
         raise TikTokError(f"The caption needs 1 to {MAX_CAPTION_UNITS} characters")
-    if len(HASHTAG_PATTERN.findall(caption)) > MAX_HASHTAGS:
-        raise TikTokError(f"TikTok takes at most {MAX_HASHTAGS} hashtags")
     _check_due_at(due_at)
     if cover_at is not None:
         _check_cover(cover_at, inspect_video(video).duration_seconds)

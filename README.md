@@ -51,12 +51,14 @@ uv run hikepost instagram watch @account [--reels 3]   # its strongest reels as 
 uv run hikepost tiktok export "Höllental"
 uv run hikepost tiktok upload reel.mp4 [--at "2027-01-31 18:00" | --now] [--cover-at 19] [--confirm] < caption.txt
 uv run hikepost tiktok update [--at "2027-01-31 18:00" | --now] [--cover-at 19] [--confirm] < caption.txt
+uv run hikepost tiktok insights                     # recent posts into artifacts/
 uv run hikepost youtube upload reel.mp4 --title "Titel" [--thumbnail cover.jpg] [--confirm] < description.txt
 uv run hikepost youtube thumbnail VIDEO_ID cover.jpg [--confirm]
 uv run hikepost youtube insights                    # all videos into artifacts/
 uv run hikepost reel media "Höllental" "3 IMG_1234.MOV"  # graded clips for Edits
 uv run hikepost reel beats ~/Movies/export.mp4         # frames to cut on
 uv run hikepost reel check ~/Movies/export.mp4         # folder for the reviewing agent
+uv run hikepost reel watch "<link>"                    # any public reel or TikTok video as such a folder
 ```
 
 In Claude Code, ask for a new post in plain language; it follows
