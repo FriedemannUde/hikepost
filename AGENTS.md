@@ -11,7 +11,8 @@ before changing this project.
 - Declare dependencies in `pyproject.toml` and install them with `uv` into the
   project's `.venv`; prefer a package that bundles a needed binary.
 - Use official OAuth and JSON REST. Do not add MCP, browser automation, cookie
-  extraction, social-media SDKs, or implicit publishing.
+  extraction, social-media SDKs, or implicit publishing. Public pages are read only by
+  `hikepost reel watch`, one link at a time.
 - Credentials live in the macOS Keychain. Signed URLs are secrets too.
 
 ## Product

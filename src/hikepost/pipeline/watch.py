@@ -1,4 +1,4 @@
-"""The strongest recent reels of another account as review folders, to see how they work."""
+"""Reels of other accounts as review folders, to see how they work."""
 
 import tempfile
 from collections.abc import Callable
@@ -9,7 +9,7 @@ from statistics import median
 from hikepost.config import artifacts_directory
 from hikepost.domain.models import StrictModel
 from hikepost.pipeline.inspiration import REPORT_DIRECTORY, settled_reels
-from hikepost.pipeline.review import ReviewError, write_review
+from hikepost.pipeline.review import Review, ReviewError, write_review
 from hikepost.platforms.instagram import (
     InstagramClient,
     InstagramCredentials,
@@ -17,6 +17,7 @@ from hikepost.platforms.instagram import (
     PublicMedia,
     download_media,
 )
+from hikepost.platforms.shared_post import SharedPost, download_shared_video
 
 SUMMARY_FILE = "reels.json"
 
@@ -89,6 +90,24 @@ def watch_account(
     path = directory / SUMMARY_FILE
     path.write_text(watched.model_dump_json(indent=2), encoding="utf-8")
     return path, watched
+
+
+def watch_link(
+    link: str,
+    workspace: Path,
+    download: Callable[[str, Path], SharedPost] = download_shared_video,
+) -> tuple[SharedPost, Review]:
+    """Review folder of the video behind a link, with its numbers in a file of the same name.
+
+    The video itself is not kept.
+    """
+    with tempfile.TemporaryDirectory() as temporary:
+        video = Path(temporary) / "video.mp4"
+        post = download(link, video)
+        directory = artifacts_directory(workspace) / REPORT_DIRECTORY / f"@{post.username}"
+        review = write_review(video, directory / post.id, caption=post.caption)
+    (directory / f"{post.id}.json").write_text(post.model_dump_json(indent=2), encoding="utf-8")
+    return post, review
 
 
 def _write_folder(
