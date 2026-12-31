@@ -10,7 +10,6 @@ from hikepost.domain.models import PostPackage, PostState, Slide, SourceAsset, S
 from hikepost.media.look import DEFAULT_LOOK_STRENGTH, MAX_LOOK_STRENGTH
 from hikepost.pipeline.create import slide_role
 from hikepost.pipeline.render import save_slide, slide_canvas
-from hikepost.platforms.tiktok import HASHTAG_PATTERN, MAX_HASHTAGS
 from hikepost.storage.posts import CAPTION_FILE, PostRepository
 
 TIKTOK_DIRECTORY = "tiktok"
@@ -61,7 +60,7 @@ def export_tiktok(post: PostPackage, repository: PostRepository) -> TikTokExport
             canvas = slide_canvas(post, repository.directory, slide)
             save_slide(canvas, staging / name)
         caption = staging / CAPTION_FILE
-        caption.write_text(_tiktok_caption(post.caption) + "\n", encoding="utf-8")
+        caption.write_text(post.caption + "\n", encoding="utf-8")
         caption.chmod(0o600)
         if target.exists():
             shutil.rmtree(target)
@@ -122,11 +121,3 @@ def _photo_slides(post: PostPackage) -> list[Slide]:
         asset.asset_id for asset in post.assets if asset.is_video and asset.is_route_screenshot
     }
     return [slide for slide in slides if slide.asset_id not in redundant]
-
-
-def _tiktok_caption(caption: str) -> str:
-    """Keep only the first hashtags; TikTok rejects more."""
-    surplus = list(HASHTAG_PATTERN.finditer(caption))[MAX_HASHTAGS:]
-    for match in reversed(surplus):
-        caption = caption[: match.start()].rstrip(" ") + caption[match.end() :]
-    return caption.rstrip()

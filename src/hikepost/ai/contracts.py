@@ -8,7 +8,6 @@ from hikepost.domain.models import PostPackage, SourceAsset, StrictModel
 from hikepost.media.look import MAX_LOOK_STRENGTH
 
 MAX_CAPTION_LENGTH = 2200
-MAX_HASHTAGS = 30
 HASHTAG_PATTERN = re.compile(r"^#[^\W_]\w*$")
 
 AssetKind = Literal["photo", "video", "route_screenshot", "route_video", "route_map"]
@@ -77,7 +76,7 @@ class CreativeSlide(StrictModel):
 
 class CreativeProposal(StrictModel):
     caption: str = Field(min_length=1, max_length=MAX_CAPTION_LENGTH)
-    hashtags: list[str] = Field(default_factory=list, max_length=MAX_HASHTAGS)
+    hashtags: list[str] = Field(default_factory=list)
     claims: list[CreativeClaim] = Field(default_factory=list)
     slides: list[CreativeSlide] = Field(
         min_length=MIN_CAROUSEL_SLIDES, max_length=MAX_CAROUSEL_SLIDES
