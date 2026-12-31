@@ -105,7 +105,8 @@ Buffer posts it at that time; without, it stays a draft that the author publishe
 Buffer. A caption that a draft, scheduled or sent post already has is refused, so a
 repeated run posts nothing twice. So is a paused or disconnected channel, whose posts
 would wait unnoticed. TikTok turns the hashtags into links. The reel carries
-its own sound, since the API cannot add a song from TikTok's library. Its cover is a frame of the video, the first one or the one at `--cover-at`; Buffer takes no image.
+its own sound, since the API cannot add a song from TikTok's library. Its cover is a frame
+of the video, the first one or the one at `--cover-at`; Buffer takes no image.
 
 Carousels are uploaded by hand: `hikepost tiktok export` writes the photos and caption
 locally and calls no API. A photo post takes up to 35 JPEG/WebP images and no videos, so
