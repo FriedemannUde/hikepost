@@ -59,6 +59,8 @@ uv run hikepost reel media "Höllental" "3 IMG_1234.MOV"  # graded clips for Edi
 uv run hikepost reel beats ~/Movies/export.mp4         # frames to cut on
 uv run hikepost reel check ~/Movies/export.mp4         # folder for the reviewing agent
 uv run hikepost reel watch "<link>"                    # any public reel or TikTok video as such a folder
+uv run hikepost reel list                              # finished reels by state, with missing files
+uv run hikepost reel mark 43b posted                   # move a reel to open, posted or shelved
 ```
 
 In Claude Code, ask for a new post in plain language; it follows

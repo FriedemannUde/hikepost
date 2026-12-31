@@ -96,6 +96,7 @@ from hikepost.platforms.youtube import (
 from hikepost.platforms.youtube import load_credentials as load_youtube_credentials
 from hikepost.platforms.youtube import save_credentials as save_youtube_credentials
 from hikepost.storage.posts import PostAlreadyExistsError, PostNotFoundError, PostRepository
+from hikepost.storage.reels import Reel, ReelLibrary, ReelLibraryError, ReelState
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 hike_app = typer.Typer(no_args_is_help=True, help="Create hikes and their notes.")
@@ -112,7 +113,7 @@ tiktok_app = typer.Typer(
 )
 youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
 reel_app = typer.Typer(
-    no_args_is_help=True, help="Prepare media and cuts for reels, check and watch them."
+    no_args_is_help=True, help="Prepare media and cuts for reels, check, watch and file them."
 )
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
@@ -966,6 +967,56 @@ def reel_watch(
     typer.echo(f"@{post.username} on {post.platform}, {post.published:%Y-%m-%d}: {known}")
     typer.echo(f"Review folder: {_display_path(review.folder)}, {review.facts.seconds} s")
     _echo_heard(review)
+
+
+@reel_app.command("list")
+def reel_list(json_output: JsonOption = False) -> None:
+    """List the reels in artifacts/reels/ by state, with missing and misplaced files."""
+    reels = ReelLibrary(Path.cwd()).reels()
+    if json_output:
+        typer.echo(
+            json.dumps({"reels": [_reel_result(reel) for reel in reels]}, ensure_ascii=False)
+        )
+        return
+    for state in ReelState:
+        listed = [reel for reel in reels if reel.state is state]
+        typer.echo(f"{state} ({len(listed)})")
+        for reel in listed:
+            typer.echo(f"  {reel.name}{_reel_gaps(reel)}")
+
+
+@reel_app.command("mark")
+def reel_mark(
+    reel: Annotated[str, typer.Argument(help="Its number, e.g. 43b, or its full name.")],
+    state: Annotated[ReelState, typer.Argument(help="Where it belongs now.")],
+    json_output: JsonOption = False,
+) -> None:
+    """Move a reel with all its files to artifacts/reels/<state>/ and name its Edits project."""
+    try:
+        marked = ReelLibrary(Path.cwd()).mark(reel, state)
+    except (ReelLibraryError, OSError) as error:
+        _fail(str(error), json_output)
+    if json_output:
+        typer.echo(json.dumps(_reel_result(marked), ensure_ascii=False))
+        return
+    typer.echo(f"{marked.name}: {marked.state}{_reel_gaps(marked)}")
+    typer.echo(f"Rename its project in Edits to: {marked.edits_project}")
+
+
+def _reel_result(reel: Reel) -> dict[str, object]:
+    return {
+        "name": reel.name,
+        "state": reel.state,
+        "folder": _display_path(reel.folder),
+        "edits_project": reel.edits_project,
+        "missing": reel.missing(),
+        "misplaced": reel.misplaced(),
+    }
+
+
+def _reel_gaps(reel: Reel) -> str:
+    gaps = {"missing": reel.missing(), "belongs into extras": reel.misplaced()}
+    return "".join(f" · {gap}: {', '.join(names)}" for gap, names in gaps.items() if names)
 
 
 def _review_result(review: Review) -> dict[str, object]:

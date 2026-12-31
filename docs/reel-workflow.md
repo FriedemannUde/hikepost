@@ -129,3 +129,41 @@ The review tells whether a reel is understood and where it is flawed. It does no
 reach: on posted reels, strong and weak ones get the same answers. So it never holds a
 reel back, and only `hikepost instagram insights`, read two days after posting, tells
 what works.
+
+## 5. File the reel
+
+Everything needed to post a reel lies in one folder, `artifacts/reels/<state>/<number> <title>/`:
+
+```text
+open/        not posted yet
+posted/      archive
+shelved/     not going to be posted
+
+caption.txt            caption for all platforms
+tiktok.txt             only where TikTok gets another caption
+youtube.txt            title in the first line; below it a description, only where it
+                       differs from the caption
+cover.jpg              the chosen cover; `cover (<variant>).jpg` while there is a choice
+reel.mp4               the export, or reel.mov
+extras/                everything else, such as earlier versions and song references
+```
+
+The number is the reel's number in Edits, at least two digits and an optional letter
+(`43b`); a reel without one goes by its title. File names carry neither number, title nor
+state, so they never change:
+
+```text
+hikepost reel list [--json]
+hikepost reel mark "<number or full name>" open|posted|shelved [--json]
+```
+
+`list` names what a reel lacks and which files belong into `extras/`. `mark` moves the folder
+with everything in it; marking it `open` again undoes that. Neither touches a platform.
+
+After `mark`, rename the reel's project in Edits (`projects`, `renameProject`) to the name the
+command prints, `<state> <number> <title>`, so that both places agree. A second project of the
+same reel gets the same name with a suffix. The command cannot do this itself, since
+`hikepost` has no Edits integration.
+
+`artifacts/reels` may be a symbolic link, for example into a folder that another account on
+the Mac can read.
