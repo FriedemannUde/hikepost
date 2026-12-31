@@ -1,7 +1,26 @@
 # Platforms
 
 Each platform is reached through its official API with delegated authorization,
-never through a scripted browser, session cookies or scraped pages.
+never through a scripted browser, a login's cookies or scraped pages. The one exception
+is [a single video behind a link](#a-video-behind-a-link).
+
+## A video behind a link
+
+`hikepost reel watch "<link>"` turns one public Instagram reel or TikTok video into a review
+folder (see [the reel workflow](reel-workflow.md)) at `artifacts/inspiration/@<account>/<id>/`,
+with its numbers in `<id>.json` beside it. No official API does this: Business Discovery needs
+the account's name, reaches only its latest posts and withholds many videos, and TikTok has
+none for other people's videos.
+
+The command requests the page as a visitor without an account and reads the caption, the
+counts and the video's address from the JSON in it. It needs neither browser nor login, does
+not pose as a browser, and drops the part of the link that tells who shared it. One link
+means one page and one video: there is no search and no list. The video is deleted once its
+folder is written. Instagram shows visitors no views.
+
+The JSON is undocumented. When a site changes it, the command says that the page shows no
+video, and `platforms/shared_post.py` holds everything to adapt. Posts that need a login,
+photo posts and videos over three minutes are refused.
 
 ## Instagram
 

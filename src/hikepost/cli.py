@@ -55,13 +55,14 @@ from hikepost.pipeline.publish import PublishError, publish_post, slide_files
 from hikepost.pipeline.reel import ReelMediaError, grade_reel_media
 from hikepost.pipeline.render import render_post
 from hikepost.pipeline.review import (
+    Review,
     ReviewError,
     load_criteria,
     review_directory,
     speech_model_directory,
     write_review,
 )
-from hikepost.pipeline.watch import watch_account
+from hikepost.pipeline.watch import watch_account, watch_link
 from hikepost.platforms import tiktok
 from hikepost.platforms.instagram import (
     INSIGHTS_KEYCHAIN_ACCOUNT,
@@ -71,6 +72,7 @@ from hikepost.platforms.instagram import (
 )
 from hikepost.platforms.instagram import load_credentials as load_instagram_credentials
 from hikepost.platforms.instagram import save_credentials as save_instagram_credentials
+from hikepost.platforms.shared_post import SharedPostError
 from hikepost.platforms.youtube import (
     SCOPES,
     Channel,
@@ -102,7 +104,9 @@ tiktok_app = typer.Typer(
     no_args_is_help=True, help="Upload reels and export approved posts for TikTok."
 )
 youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
-reel_app = typer.Typer(no_args_is_help=True, help="Prepare media and cuts for reels, check them.")
+reel_app = typer.Typer(
+    no_args_is_help=True, help="Prepare media and cuts for reels, check and watch them."
+)
 app.add_typer(hike_app, name="hike")
 app.add_typer(post_app, name="post")
 app.add_typer(auth_app, name="auth")
@@ -829,12 +833,7 @@ def reel_check(
     except (ReviewError, VideoError, OSError) as error:
         _fail(str(error), json_output)
     if json_output:
-        result = {
-            "folder": _display_path(review.folder),
-            "facts": review.facts.model_dump(),
-            "heard": {row * ROW_SECONDS: words for row, words in review.heard.items()},
-        }
-        typer.echo(json.dumps(result, ensure_ascii=False))
+        typer.echo(json.dumps(_review_result(review), ensure_ascii=False))
         return
     facts = review.facts
     typer.echo(f"Review folder: {_display_path(review.folder)}")
@@ -844,9 +843,45 @@ def reel_check(
         typer.echo(f"Appears just after a cut: {late} s. Start it on the cut or clearly later.")
     if facts.black:
         typer.echo(f"Black from {', '.join(f'{start} to {end} s' for start, end in facts.black)}")
+    _echo_heard(review)
+    typer.echo("Correct sound.txt, add the song and sounds that matter, and run again.")
+
+
+@reel_app.command("watch")
+def reel_watch(
+    link: Annotated[str, typer.Argument(help="Link to a public Instagram reel or TikTok video.")],
+    json_output: JsonOption = False,
+) -> None:
+    """Turn the reel behind a link into a review folder below artifacts/inspiration/@<account>/:
+    frames with time stamps and heard words, cuts, loudness and caption. Its numbers go to
+    <id>.json next to the folder."""
+    _announce_speech_model()
+    try:
+        post, review = watch_link(link, Path.cwd())
+    except (SharedPostError, ReviewError, VideoError) as error:
+        _fail(str(error), json_output)
+    if json_output:
+        result = {"post": post.model_dump(mode="json"), **_review_result(review)}
+        typer.echo(json.dumps(result, ensure_ascii=False))
+        return
+    counts = {"views": post.views, "likes": post.likes, "comments": post.comments}
+    known = ", ".join(f"{count} {name}" for name, count in counts.items() if count is not None)
+    typer.echo(f"@{post.username} on {post.platform}, {post.published:%Y-%m-%d}: {known}")
+    typer.echo(f"Review folder: {_display_path(review.folder)}, {review.facts.seconds} s")
+    _echo_heard(review)
+
+
+def _review_result(review: Review) -> dict[str, object]:
+    return {
+        "folder": _display_path(review.folder),
+        "facts": review.facts.model_dump(),
+        "heard": {row * ROW_SECONDS: words for row, words in review.heard.items()},
+    }
+
+
+def _echo_heard(review: Review) -> None:
     for row, words in sorted(review.heard.items()):
         typer.echo(f"  {row * ROW_SECONDS:3} s  {words}")
-    typer.echo("Correct sound.txt, add the song and sounds that matter, and run again.")
 
 
 def _announce_speech_model() -> None:
