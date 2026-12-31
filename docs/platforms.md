@@ -127,6 +127,15 @@ would wait unnoticed. TikTok turns the hashtags into links. The reel carries
 its own sound, since the API cannot add a song from TikTok's library. Its cover is a frame
 of the video, the first one or the one at `--cover-at`; Buffer takes no image.
 
+`hikepost tiktok insights` reads views, reach, reactions, comments, shares, the average
+time watched in seconds and the total in minutes of every sent post, including those
+uploaded in the TikTok app, and writes them with the video's length to
+`artifacts/tiktok-insights.json`. Buffer's free plan reaches back about 30 days, so the
+command keeps the posts already in that file; run it at least once a month. Buffer reads
+TikTok once a day and TikTok lags one to two days; a post not read since it went live is
+listed without metrics, and a metric TikTok has not reported yet is 0. Retention curve,
+traffic sources and audience exist only in TikTok Studio.
+
 Carousels are uploaded by hand: `hikepost tiktok export` writes the photos and caption
 locally and calls no API. A photo post takes up to 35 JPEG/WebP images and no videos, so
 the export uses stills, and its music is added in the app. The slides stay 4:5, which fits
@@ -135,7 +144,8 @@ between the app's controls and crops less than 9:16.
 Sources: [content-sharing requirements](https://developers.tiktok.com/docs/en/content-sharing-guidelines),
 [photo post](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post),
 [Buffer and TikTok](https://support.buffer.com/articles/using-tiktok-with-buffer-oGEroY9Of2),
-[Buffer posts](https://developers.buffer.com/guides/posts-and-scheduling.html) and
+[Buffer posts](https://developers.buffer.com/guides/posts-and-scheduling.html),
+[Buffer post metrics](https://support.buffer.com/en-us/articles/understanding-sent-post-metrics-within-buffers-publish-dashboard-kppgBDLK6y) and
 [Buffer uploads](https://developers.buffer.com/guides/hosting-media.html).
 
 ## YouTube

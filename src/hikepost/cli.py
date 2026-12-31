@@ -44,7 +44,13 @@ from hikepost.pipeline.create import SourceFolderError, create_post
 from hikepost.pipeline.creative import apply_proposal, load_proposal, prepare_creative_brief
 from hikepost.pipeline.export import ExportError, export_tiktok
 from hikepost.pipeline.hikes import create_hike, list_hikes, write_notes
-from hikepost.pipeline.insights import fetch_insights, fetch_youtube_insights, save_insights
+from hikepost.pipeline.insights import (
+    InsightsFileError,
+    fetch_insights,
+    fetch_tiktok_insights,
+    fetch_youtube_insights,
+    save_insights,
+)
 from hikepost.pipeline.inspiration import (
     InspirationError,
     find_inspiration,
@@ -101,7 +107,8 @@ instagram_app = typer.Typer(
     help="Publish approved posts to Instagram, read insights, find and watch other reels.",
 )
 tiktok_app = typer.Typer(
-    no_args_is_help=True, help="Upload reels and export approved posts for TikTok."
+    no_args_is_help=True,
+    help="Upload reels, export approved posts for TikTok and read insights.",
 )
 youtube_app = typer.Typer(no_args_is_help=True, help="Upload reels to YouTube and read insights.")
 reel_app = typer.Typer(
@@ -626,6 +633,30 @@ def tiktok_upload(
     _echo(
         {"id": post_id, "live_at": due_at.isoformat() if due_at else ""},
         f"Handed to Buffer {plan} for @{channel.username}.",
+        json_output,
+    )
+
+
+@tiktok_app.command("insights")
+def tiktok_insights(json_output: JsonOption = False) -> None:
+    """Read lifetime insights of recent posts through Buffer and add them to
+    artifacts/tiktok-insights.json, which keeps older posts."""
+    try:
+        with httpx.Client(timeout=30.0) as http:
+            api_key, channel = _tiktok_access(http, json_output)
+            snapshot = fetch_tiktok_insights(channel, api_key, http, Path.cwd())
+    except (tiktok.TikTokError, InsightsFileError, SecretStoreError) as error:
+        _fail(str(error), json_output)
+    path = save_insights(snapshot, Path.cwd())
+    missing = sum(1 for post in snapshot.posts if post.metrics is None)
+    _echo(
+        {
+            "path": _display_path(path),
+            "posts": str(len(snapshot.posts)),
+            "without": str(missing),
+        },
+        f"{len(snapshot.posts)} posts of @{snapshot.username} ({missing} without data yet) "
+        f"in {_display_path(path)}.",
         json_output,
     )
 
