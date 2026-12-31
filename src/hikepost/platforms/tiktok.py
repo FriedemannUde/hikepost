@@ -1,5 +1,6 @@
 import base64
 import re
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +27,9 @@ KEYCHAIN_ACCOUNT = "tiktok"
 POSTS_PER_PAGE = 100
 # Without "error": a post that failed may be sent again.
 EXISTING_POSTS = ("draft", "needs_approval", "scheduled", "sending", "sent")
+# Buffer needs a minute or two to hand a video to TikTok.
+PUBLISH_TIMEOUT_SECONDS = 300
+PUBLISH_POLL_SECONDS = 10
 MAX_ERROR_MESSAGE_LENGTH = 200
 URL_PATTERN = re.compile(r"https?://\S+")
 
@@ -40,9 +44,14 @@ query ($organizationId: OrganizationId!) {
 POSTS_QUERY = """
 query ($first: Int, $after: String, $input: PostsInput!) {
   posts(first: $first, after: $after, input: $input) {
-    edges { node { text } }
+    edges { node { id text status assets { id ... on VideoAsset { video { durationMs } } } } }
     pageInfo { hasNextPage endCursor }
   }
+}
+"""
+POST_QUERY = """
+query ($input: PostInput!) {
+  post(input: $input) { status externalLink error { message } }
 }
 """
 POST_METRICS_QUERY = """
@@ -62,6 +71,14 @@ query ($first: Int, $after: String, $input: PostsInput!) {
 CREATE_POST_MUTATION = """
 mutation ($input: CreatePostInput!) {
   createPost(input: $input) {
+    ... on PostActionSuccess { post { id } }
+    ... on MutationError { message }
+  }
+}
+"""
+EDIT_POST_MUTATION = """
+mutation ($input: EditPostInput!) {
+  editPost(input: $input) {
     ... on PostActionSuccess { post { id } }
     ... on MutationError { message }
   }
@@ -127,8 +144,20 @@ class _ChannelsData(_Response):
     channels: list[_Channel]
 
 
-class _Post(_Response):
+class _VideoMetadata(_Response):
+    durationMs: int | None = None
+
+
+class _PostAsset(_Response):
+    id: str | None = None
+    video: _VideoMetadata | None = None
+
+
+class Post(_Response):
+    id: str
     text: str
+    status: str
+    assets: list[_PostAsset]
 
 
 class _PostEdge[T: _Response](_Response):
@@ -154,14 +183,6 @@ class _Metric(_Response):
     value: int | float
 
 
-class _VideoMetadata(_Response):
-    durationMs: int | None = None
-
-
-class _MeasuredAsset(_Response):
-    video: _VideoMetadata | None = None
-
-
 class _MeasuredPost(_Response):
     id: str
     text: str
@@ -169,7 +190,7 @@ class _MeasuredPost(_Response):
     externalLink: str | None = None
     metricsUpdatedAt: datetime | None = None
     metrics: list[_Metric] | None = None
-    assets: list[_MeasuredAsset]
+    assets: list[_PostAsset]
 
 
 class _CreatedPost(_Response):
@@ -183,6 +204,24 @@ class _PostAction(_Response):
 
 class _CreatePostData(_Response):
     createPost: _PostAction
+
+
+class _EditPostData(_Response):
+    editPost: _PostAction
+
+
+class _PublishingError(_Response):
+    message: str
+
+
+class _Publication(_Response):
+    status: str
+    externalLink: str | None = None
+    error: _PublishingError | None = None
+
+
+class _PostData(_Response):
+    post: _Publication
 
 
 class _Asset(_Response):
@@ -238,10 +277,9 @@ def fetch_channel(api_key: str, http: httpx.Client) -> Channel:
     return Channel(id=channel.id, organization_id=organization_id, username=channel.name)
 
 
-def fetch_post_texts(channel: Channel, api_key: str, http: httpx.Client) -> set[str]:
-    """Captions of the channel's drafts, scheduled and sent posts."""
-    posts = _fetch_posts(POSTS_QUERY, EXISTING_POSTS, _PostsData[_Post], channel, api_key, http)
-    return {post.text.strip() for post in posts}
+def fetch_posts(channel: Channel, api_key: str, http: httpx.Client) -> list[Post]:
+    """The channel's drafts, scheduled and sent posts."""
+    return _fetch_posts(POSTS_QUERY, EXISTING_POSTS, _PostsData[Post], channel, api_key, http)
 
 
 def fetch_post_metrics(channel: Channel, api_key: str, http: httpx.Client) -> list[PostMetrics]:
@@ -299,12 +337,37 @@ def check_upload(
         raise TikTokError(f"Not an MP4 or MOV file: {video.name}")
     if not caption or len(caption.encode("utf-16-le")) // 2 > MAX_CAPTION_UNITS:
         raise TikTokError(f"The caption needs 1 to {MAX_CAPTION_UNITS} characters")
+    _check_due_at(due_at)
+    if cover_at is not None:
+        _check_cover(cover_at, inspect_video(video).duration_seconds)
+
+
+def find_scheduled(posts: list[Post], caption: str) -> Post:
+    """The scheduled post with this caption; one already on its way cannot be changed."""
+    found = [post for post in posts if post.status == "scheduled" and post.text.strip() == caption]
+    if len(found) != 1:
+        raise TikTokError(f"Buffer has {len(found)} scheduled posts with this caption")
+    return found[0]
+
+
+def check_update(post: Post, due_at: datetime | None, cover_at: float | None) -> None:
+    _check_due_at(due_at)
+    if cover_at is not None:
+        match post.assets:
+            case [_PostAsset(id=str(), video=_VideoMetadata(durationMs=int(duration)))]:
+                _check_cover(cover_at, duration / 1000)
+            case _:
+                raise TikTokError("Buffer does not name the post's video; set the cover there")
+
+
+def _check_due_at(due_at: datetime | None) -> None:
     if due_at and due_at <= datetime.now(UTC):
         raise TikTokError("The time to go live has passed")
-    if cover_at is not None:
-        duration = inspect_video(video).duration_seconds
-        if not 0 <= cover_at < duration:
-            raise TikTokError(f"The cover must lie within the video's {duration:.1f} s")
+
+
+def _check_cover(cover_at: float, duration: float) -> None:
+    if not 0 <= cover_at < duration:
+        raise TikTokError(f"The cover must lie within the video's {duration:.1f} s")
 
 
 def upload_video(video: Path, channel: Channel, api_key: str, http: httpx.Client) -> str:
@@ -360,29 +423,73 @@ def create_post(
     api_key: str,
     http: httpx.Client,
     cover_at: float | None = None,
+    now: bool = False,
 ) -> str:
-    """Have Buffer post the video at a time; without one it stays a draft in Buffer.
+    """Have Buffer post the video at a time or now; without either it stays a draft in Buffer.
 
     `cover_at` is the second of the video whose frame becomes the cover, else the first frame.
     """
-    asset: dict[str, Any] = {"id": video_id}
-    if cover_at is not None:
-        asset["metadata"] = {"thumbnailOffset": round(cover_at * 1000)}
     post: dict[str, Any] = {
         "channelId": channel.id,
         "text": caption,
-        "assets": [{"video": asset}],
+        "assets": [_video_asset(video_id, cover_at)],
         "schedulingType": "automatic",
     }
-    if due_at:
-        utc = due_at.astimezone(UTC)
-        post |= {"mode": "customScheduled", "dueAt": f"{utc:%Y-%m-%dT%H:%M:%S.000Z}"}
-    else:
-        post |= {"mode": "addToQueue", "saveToDraft": True}
+    post |= _timing(due_at, now) or {"mode": "addToQueue", "saveToDraft": True}
     data = _query(CREATE_POST_MUTATION, {"input": post}, _CreatePostData, api_key, http)
     if data.createPost.post is None:
         raise TikTokError(f"Buffer refused the post: {_redact(data.createPost.message, api_key)}")
     return data.createPost.post.id
+
+
+def update_post(
+    post: Post,
+    due_at: datetime | None,
+    cover_at: float | None,
+    now: bool,
+    api_key: str,
+    http: httpx.Client,
+) -> None:
+    """Change time or cover of a scheduled post; what is not given stays as it is."""
+    change: dict[str, Any] = {"id": post.id, **_timing(due_at, now)}
+    if cover_at is not None:
+        # Buffer replaces the whole list, so the same video is attached again.
+        change["assets"] = [_video_asset(post.assets[0].id, cover_at)]
+    data = _query(EDIT_POST_MUTATION, {"input": change}, _EditPostData, api_key, http)
+    if data.editPost.post is None:
+        raise TikTokError(f"Buffer refused the change: {_redact(data.editPost.message, api_key)}")
+
+
+def wait_until_live(post_id: str, api_key: str, http: httpx.Client) -> str | None:
+    """Wait for TikTok to take the post and return its link; None while Buffer still sends."""
+    deadline = time.monotonic() + PUBLISH_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        post = _query(POST_QUERY, {"input": {"id": post_id}}, _PostData, api_key, http).post
+        if post.status == "sent":
+            return post.externalLink or ""
+        if post.status == "error":
+            reason = post.error.message if post.error else "no details"
+            raise TikTokError(f"TikTok did not take the post: {_redact(reason, api_key)}")
+        time.sleep(PUBLISH_POLL_SECONDS)
+    return None
+
+
+def _timing(due_at: datetime | None, now: bool) -> dict[str, Any]:
+    if now:
+        return {"mode": "shareNow"}
+    if due_at:
+        return {
+            "mode": "customScheduled",
+            "dueAt": f"{due_at.astimezone(UTC):%Y-%m-%dT%H:%M:%S.000Z}",
+        }
+    return {}
+
+
+def _video_asset(video_id: str | None, cover_at: float | None) -> dict[str, Any]:
+    asset: dict[str, Any] = {"id": video_id}
+    if cover_at is not None:
+        asset["metadata"] = {"thumbnailOffset": round(cover_at * 1000)}
+    return {"video": asset}
 
 
 def _query[T: _Response](

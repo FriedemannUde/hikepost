@@ -25,14 +25,22 @@ class Buffer:
         self.location = location
         self.channel: dict[str, Any] = {"isDisconnected": False, "isQueuePaused": False}
         self.created: dict[str, Any] = {"post": {"id": "p"}}
+        self.status = "scheduled"
+        self.publications: list[dict[str, Any]] = [{"status": "sent", "externalLink": "link"}]
         self.requests: list[httpx.Request] = []
 
     def http(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self._answer))
 
     def posts(self) -> list[dict[str, Any]]:
+        return self._inputs("createPost")
+
+    def edits(self) -> list[dict[str, Any]]:
+        return self._inputs("editPost")
+
+    def _inputs(self, mutation: str) -> list[dict[str, Any]]:
         bodies = [json.loads(r.content) for r in self.requests if r.url.host == "api.buffer.com"]
-        return [body["variables"]["input"] for body in bodies if "createPost" in body["query"]]
+        return [body["variables"]["input"] for body in bodies if mutation in body["query"]]
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -46,9 +54,18 @@ class Buffer:
     def _data(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         if "createPost" in query:
             return {"createPost": self.created}
+        if "editPost" in query:
+            return {"editPost": {"post": {"id": "p"}}}
+        if "post(" in query:
+            return {"post": self.publications.pop(0)}
         if "posts(" in query:
             page = int(variables["after"] or 0)
-            edges = [{"node": {"text": text}} for text in self.texts[page : page + 1]]
+            post = {
+                "id": "p",
+                "status": self.status,
+                "assets": [{"id": "v", "video": {"durationMs": 21000}}],
+            }
+            edges = [{"node": {**post, "text": text}} for text in self.texts[page : page + 1]]
             more = page + 1 < len(self.texts)
             return {
                 "posts": {
@@ -100,6 +117,21 @@ def test_cover_outside_the_video_is_refused(reel: Path) -> None:
         tiktok.check_upload(reel, "Text", LATER, 3.5)
 
 
+def test_waiting_ends_with_the_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tiktok, "PUBLISH_POLL_SECONDS", 0)
+    buffer = Buffer()
+    buffer.publications.insert(0, {"status": "sending"})
+    with buffer.http() as http:
+        assert tiktok.wait_until_live("p", "key", http) == "link"
+
+
+def test_post_that_tiktok_refused_is_an_error() -> None:
+    buffer = Buffer()
+    buffer.publications = [{"status": "error", "error": {"message": "Too long"}}]
+    with buffer.http() as http, pytest.raises(TikTokError, match="Too long"):
+        tiktok.wait_until_live("p", "key", http)
+
+
 def test_refused_post_is_an_error() -> None:
     buffer = Buffer()
     buffer.created = {"message": "Limit reached for key"}
@@ -130,7 +162,8 @@ def test_key_and_video_go_to_buffer_only(video: Path) -> None:
 
 def test_captions_of_all_pages_are_read() -> None:
     with Buffer(texts=("new", "old ")).http() as http:
-        assert tiktok.fetch_post_texts(CHANNEL, "key", http) == {"new", "old"}
+        posts = tiktok.fetch_posts(CHANNEL, "key", http)
+    assert [post.text for post in posts] == ["new", "old "]
 
 
 @pytest.mark.parametrize("state", ["isDisconnected", "isQueuePaused"])
@@ -150,6 +183,65 @@ def test_failure_with_status_200_is_an_error() -> None:
         pytest.raises(TikTokError, match="Not authorized"),
     ):
         tiktok.fetch_channel("key", http)
+
+
+@pytest.fixture
+def update(monkeypatch: pytest.MonkeyPatch) -> Callable[..., tuple[int, Buffer]]:
+    def change(*options: str, status: str = "scheduled") -> tuple[int, Buffer]:
+        buffer = Buffer(texts=("Other", "Text"))
+        buffer.status = status
+        client = buffer.http()
+        monkeypatch.setattr("hikepost.cli.httpx.Client", lambda **_: client)
+        monkeypatch.setattr(
+            tiktok, "load_credentials", lambda: TikTokCredentials("key", "c", "name")
+        )
+        result = CliRunner().invoke(app, ["tiktok", "update", *options], input="Text\n")
+        return result.exit_code, buffer
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("options", "change"),
+    [
+        (("--now",), {"mode": "shareNow"}),
+        (
+            ("--cover-at", "0.9"),
+            {"assets": [{"video": {"id": "v", "metadata": {"thumbnailOffset": 900}}}]},
+        ),
+    ],
+)
+def test_update_changes_only_what_is_given(
+    update: Callable[..., tuple[int, Buffer]], options: tuple[str, ...], change: dict[str, Any]
+) -> None:
+    code, buffer = update(*options, "--confirm")
+    assert (code, buffer.edits()) == (0, [{"id": "p", **change}])
+
+
+@pytest.mark.parametrize(
+    "options",
+    [("--now",), ("--confirm",), ("--now", "--at", "2100-01-01 18:00", "--confirm")],
+)
+def test_update_needs_confirmation_and_one_change(
+    update: Callable[..., tuple[int, Buffer]], options: tuple[str, ...]
+) -> None:
+    code, buffer = update(*options)
+    assert (code, buffer.edits()) == (2, [])
+
+
+@pytest.mark.parametrize("status", ["draft", "sending", "sent"])
+def test_only_a_scheduled_post_is_updated(
+    update: Callable[..., tuple[int, Buffer]], status: str
+) -> None:
+    code, buffer = update("--now", "--confirm", status=status)
+    assert (code, buffer.edits()) == (2, [])
+
+
+def test_update_refuses_a_cover_outside_the_video(
+    update: Callable[..., tuple[int, Buffer]],
+) -> None:
+    code, buffer = update("--cover-at", "21", "--confirm")
+    assert (code, buffer.edits()) == (2, [])
 
 
 @pytest.fixture
@@ -182,6 +274,14 @@ def test_command_refuses_a_caption_that_buffer_already_has(
     code, buffer = run("--confirm", texts=("Text",))
     assert code == 2
     assert buffer.posts() == []
+
+
+def test_command_posts_at_once(run: Callable[..., tuple[int, Buffer]]) -> None:
+    code, buffer = run("--now", "--confirm")
+    assert code == 0
+    (post,) = buffer.posts()
+    assert post["mode"] == "shareNow"
+    assert "saveToDraft" not in post
 
 
 def test_command_creates_one_draft(run: Callable[..., tuple[int, Buffer]]) -> None:
