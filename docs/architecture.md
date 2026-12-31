@@ -25,7 +25,7 @@ src/hikepost/
   platforms/    Instagram, TikTok (through Buffer) and YouTube clients, public video pages
   hosting/      Backblaze B2 staging
   auth/         Keychain access, Google sign-in
-  storage/      post bundle on disk
+  storage/      post bundle and finished reels on disk
 ```
 
 ## Post bundle
